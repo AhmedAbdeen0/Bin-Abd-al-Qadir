@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { X, Lock, Unlock, Phone, User as UserIcon, Sparkles, Mail, CheckCircle } from 'lucide-react';
+import { X, Lock, Unlock, Phone, User as UserIcon, UserPlus, Mail, CheckCircle } from 'lucide-react';
 import { PASSWORD_PATTERN, PASSWORD_HINT } from '../services/api';
 
 const lockToggleStyle = (shown) => ({
@@ -304,7 +304,7 @@ export const AuthModal = () => {
               style={{ width: '100%', marginTop: '10px', padding: '12px' }}
               disabled={isBusy}
             >
-              <Sparkles size={16} />
+              <UserPlus size={16} />
               {isBusy ? 'جاري إنشاء الحساب...' : 'إنشاء حساب جديد'}
             </button>
           </form>

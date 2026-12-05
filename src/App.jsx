@@ -111,14 +111,14 @@ export const App = () => {
               <div className="roastery-marquee-track">
                 {[0, 1].map((dup) => (
                   <div className="roastery-marquee-group" key={dup}>
-                    <span>☕ بن عبدالقادر — أصل القهوة في سوهاج</span>
-                    <span className="marquee-dot">✦</span>
+                    <span>بن عبدالقادر — أصل القهوة في سوهاج</span>
+                    <span className="marquee-dot">•</span>
                     <span>تحميص يومي طازج وطحن حسب الطلب</span>
-                    <span className="marquee-dot">✦</span>
+                    <span className="marquee-dot">•</span>
                     <span>برازيلي • كولومبي • يمني • حبشي • إندونيسي</span>
-                    <span className="marquee-dot">✦</span>
+                    <span className="marquee-dot">•</span>
                     <span>توصيل سريع داخل سوهاج وجميع المراكز</span>
-                    <span className="marquee-dot">✦</span>
+                    <span className="marquee-dot">•</span>
                   </div>
                 ))}
               </div>

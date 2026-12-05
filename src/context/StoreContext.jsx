@@ -254,7 +254,7 @@ export const StoreProvider = ({ children }) => {
       ];
     });
 
-    showToast(`تمت إضافة "${product.name}" إلى السلة ☕`);
+    showToast(`تمت إضافة "${product.name}" إلى السلة`);
     return true;
   };
 

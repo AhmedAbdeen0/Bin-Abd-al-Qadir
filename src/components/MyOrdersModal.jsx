@@ -56,7 +56,7 @@ export const MyOrdersModal = () => {
                 fontSize: '28px',
               }}
             >
-              📦
+              <PackageCheck size={28} color="var(--gold-primary)" />
             </div>
             <h4 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
               لا توجد طلبات سابقة

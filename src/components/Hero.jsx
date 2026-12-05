@@ -1,15 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { LOGO } from '../assets/logo';
-import { Flame, Sparkles, MapPin, Coffee, PhoneCall } from 'lucide-react';
+import { Flame, Award, MapPin, Coffee, PhoneCall } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
 const FLOATING_BEANS = [
-  { top: '14%', right: '8%', size: 28, delay: '0s', duration: '9s', rotate: 20 },
-  { top: '68%', right: '12%', size: 22, delay: '1.4s', duration: '11s', rotate: -35 },
-  { top: '22%', left: '10%', size: 32, delay: '0.7s', duration: '10s', rotate: -18 },
-  { top: '72%', left: '14%', size: 24, delay: '2.1s', duration: '12s', rotate: 40 },
-  { top: '42%', right: '22%', size: 18, delay: '1.1s', duration: '8.5s', rotate: 12 },
-  { top: '38%', left: '24%', size: 20, delay: '2.8s', duration: '9.5s', rotate: -28 },
+  { top: '14%', right: '8%', size: 24, delay: '0s', duration: '9s', rotate: 20 },
+  { top: '68%', right: '12%', size: 20, delay: '1.4s', duration: '11s', rotate: -35 },
+  { top: '22%', left: '10%', size: 26, delay: '0.7s', duration: '10s', rotate: -18 },
+  { top: '72%', left: '14%', size: 20, delay: '2.1s', duration: '12s', rotate: 40 },
 ];
 
 const ROTATING_PHRASES = [
@@ -51,7 +49,7 @@ export const Hero = () => {
       {/* Interactive cursor golden spotlight */}
       <div className="hero-spotlight" aria-hidden="true" />
 
-      {/* Ambient Floating Coffee Beans */}
+      {/* Subtle Floating Coffee Beans */}
       <div className="hero-beans-layer" aria-hidden="true">
         {FLOATING_BEANS.map((b, i) => (
           <svg
@@ -82,13 +80,8 @@ export const Hero = () => {
       </div>
 
       <div className="container">
-        {/* Roastery Seal Logo with Orbital Rings & Animated Steam */}
+        {/* Roastery Crest Seal with Dual Orbital Rings */}
         <div className="hero-logo-stage">
-          <svg className="hero-steam-svg" viewBox="0 0 90 40" aria-hidden="true">
-            <path className="steam-path steam-1" d="M24 38 C18 28, 30 18, 22 6" />
-            <path className="steam-path steam-2" d="M45 38 C38 25, 52 16, 44 2" />
-            <path className="steam-path steam-3" d="M66 38 C60 28, 72 18, 64 7" />
-          </svg>
           <div className="hero-logo-box">
             <span className="hero-ring-outer" aria-hidden="true" />
             <span className="hero-ring-inner" aria-hidden="true" />
@@ -114,7 +107,8 @@ export const Hero = () => {
         {/* Live Rotating Phrase Pill */}
         <div className="hero-rotating-wrap" aria-live="polite">
           <span key={phraseIdx} className="hero-rotating-text">
-            ✨ {ROTATING_PHRASES[phraseIdx]}
+            <Coffee size={13} color="#e69e4c" />
+            {ROTATING_PHRASES[phraseIdx]}
           </span>
         </div>
 
@@ -129,7 +123,7 @@ export const Hero = () => {
             تحميص يومي طازج
           </span>
           <span className="hero-feature-chip" style={{ '--chip-i': 1 }}>
-            <Sparkles size={15} color="#e69e4c" />
+            <Award size={15} color="#e69e4c" />
             توليفات بن خاصة وسينجل أوريجين
           </span>
           <span className="hero-feature-chip" style={{ '--chip-i': 2 }}>

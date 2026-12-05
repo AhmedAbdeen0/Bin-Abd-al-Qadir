@@ -55,7 +55,7 @@ export const CartDrawer = () => {
                   fontSize: '32px',
                 }}
               >
-                ☕
+                <ShoppingBag size={30} color="var(--gold-primary)" />
               </div>
               <h4 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '6px', color: 'var(--ink-primary)' }}>
                 سلتك فاضية
