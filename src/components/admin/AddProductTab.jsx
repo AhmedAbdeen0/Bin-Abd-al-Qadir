@@ -17,7 +17,7 @@ export const AddProductTab = ({ onProductCreated }) => {
   const [category, setCategory] = useState(() => availableCategories[0] || '__new');
   const [customCat, setCustomCat] = useState('');
   const [price, setPrice] = useState('');
-  const [spicedPrice, setSpicedPrice] = useState('');
+  const [spicePrice, setSpicePrice] = useState('');
   const [selectedBeans, setSelectedBeans] = useState([]);
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
@@ -61,7 +61,7 @@ export const AddProductTab = ({ onProductCreated }) => {
     const trimmedName = name.trim();
     const finalCat = category === '__new' ? customCat.trim() : category;
     const numPrice = Number(price);
-    const numSpiced = spicedPrice !== '' ? Number(spicedPrice) : 0;
+    const numSpice = Number(spicePrice) > 0 ? Number(spicePrice) : 0;
 
     if (!trimmedName) {
       setError('يرجى إدخال اسم المنتج أو التوليفة');
@@ -75,22 +75,16 @@ export const AddProductTab = ({ onProductCreated }) => {
       setError('يرجى إدخال سعر صحيح للكيلو');
       return;
     }
-    if (numSpiced > 0 && numSpiced <= numPrice) {
-      setError('سعر المحوج لازم يكون أكبر من سعر السادة');
-      return;
-    }
-
-    const variants = numSpiced > numPrice
-      ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numSpiced }]
-      : [{ name: '', price: numPrice }];
-
     setIsSubmitting(true);
     try {
       await saveProduct({
         name: trimmedName,
         cat: finalCat,
         price: numPrice,
-        variants,
+        spicePrice: numSpice,
+        variants: numSpice > 0
+          ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numPrice + numSpice }]
+          : [{ name: '', price: numPrice }],
         beans: selectedBeans,
         img: image,
         available: true,
@@ -99,7 +93,7 @@ export const AddProductTab = ({ onProductCreated }) => {
       setSuccessMsg(`تمت إضافة منتج "${trimmedName}" بنجاح!`);
       setName('');
       setPrice('');
-      setSpicedPrice('');
+      setSpicePrice('');
       setSelectedBeans([]);
       setImage('');
       setCustomCat('');
@@ -183,18 +177,18 @@ export const AddProductTab = ({ onProductCreated }) => {
               required
             />
           </div>
-        </div>
 
-        <div className="form-group">
-          <label htmlFor="psprice">سعر الكيلو محوج (اختياري)</label>
-          <input
-            id="psprice"
-            type="number"
-            min="1"
-            placeholder="اتركه فارغاً لو نوع واحد بدون محوج"
-            value={spicedPrice}
-            onChange={(e) => setSpicedPrice(e.target.value)}
-          />
+          <div className="form-group">
+            <label htmlFor="pspice">سعر التحويجة للكيلو (ج.م)</label>
+            <input
+              id="pspice"
+              type="number"
+              min="0"
+              placeholder="0 = بدون تحويج"
+              value={spicePrice}
+              onChange={(e) => setSpicePrice(e.target.value)}
+            />
+          </div>
         </div>
 
         {category === '__new' && (

@@ -15,7 +15,7 @@ export const ManageProductsTab = () => {
   const [editName, setEditName] = useState('');
   const [editCat, setEditCat] = useState('');
   const [editPrice, setEditPrice] = useState('');
-  const [editSpicedPrice, setEditSpicedPrice] = useState('');
+  const [editSpice, setEditSpice] = useState('');
   const [editBeans, setEditBeans] = useState([]);
   const [editImg, setEditImg] = useState('');
   const [editAvailable, setEditAvailable] = useState(true);
@@ -33,9 +33,8 @@ export const ManageProductsTab = () => {
     setEditName(product.name);
     setEditCat(product.cat);
     const basePrice = product.variants?.[0]?.price || product.price || 0;
-    const spiced = product.variants?.[1]?.price || '';
     setEditPrice(basePrice);
-    setEditSpicedPrice(spiced);
+    setEditSpice(product.spicePrice > 0 ? product.spicePrice : '');
     setEditBeans(product.beans || []);
     setEditImg(product.img || '');
     setEditAvailable(product.available !== false);
@@ -72,17 +71,16 @@ export const ManageProductsTab = () => {
     if (!editingProduct) return;
 
     const numPrice = Number(editPrice);
-    const numSpiced = editSpicedPrice !== '' ? Number(editSpicedPrice) : 0;
-    const variants = numSpiced > numPrice
-      ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numSpiced }]
-      : [{ name: '', price: numPrice }];
-
+    const numSpice = Number(editSpice) > 0 ? Number(editSpice) : 0;
     const updated = {
       ...editingProduct,
       name: editName.trim(),
       cat: editCat.trim(),
       price: numPrice,
-      variants,
+      spicePrice: numSpice,
+      variants: numSpice > 0
+        ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numPrice + numSpice }]
+        : [{ name: '', price: numPrice }],
       beans: editBeans,
       img: editImg,
       available: editAvailable,
@@ -241,17 +239,17 @@ export const ManageProductsTab = () => {
                     required
                   />
                 </div>
-              </div>
 
-              <div className="form-group">
-                <label>سعر الكيلو محوج (اختياري)</label>
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="اتركه فارغاً لو بدون محوج"
-                  value={editSpicedPrice}
-                  onChange={(e) => setEditSpicedPrice(e.target.value)}
-                />
+                <div className="form-group">
+                  <label>سعر التحويجة للكيلو (ج.م)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0 = بدون تحويج"
+                    value={editSpice}
+                    onChange={(e) => setEditSpice(e.target.value)}
+                  />
+                </div>
               </div>
 
               {/* Bean Ingredients selection */}
