@@ -1,6 +1,7 @@
 import React from 'react';
 import { useStore } from '../../context/StoreContext';
 import { formatOrderCode } from '../../services/api';
+import { LOGO } from '../../assets/logo';
 import { ShoppingCart, CheckCircle, Clock, XCircle, DollarSign, Package } from 'lucide-react';
 
 export const OverviewTab = ({ onNavigateTab }) => {
@@ -69,7 +70,7 @@ export const OverviewTab = ({ onNavigateTab }) => {
       </div>
 
       {/* Recent Orders Section */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '24px 0 14px' }}>
+      <div className="admin-section-row">
         <h3 style={{ fontSize: '18px', fontWeight: 800 }}>آخر الطلبات الواردة</h3>
         <button
           className="btn btn-outline btn-sm"
@@ -88,27 +89,43 @@ export const OverviewTab = ({ onNavigateTab }) => {
           {recentOrders.map((order) => (
             <div key={order.id} className="order-card" style={{ margin: '0' }}>
               <div className="order-card-header">
-                <div>
-                  <strong style={{ fontSize: '16px', color: 'var(--gold-primary)' }}>{order.displayId || formatOrderCode(order.id)}</strong>
-                  <span style={{ margin: '0 8px', color: 'var(--ink-muted)' }}>•</span>
-                  <span>{order.name}</span>
-                  <span style={{ margin: '0 8px', color: 'var(--ink-muted)' }}>•</span>
-                  <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>{order.phone}</span>
+                <div className="order-meta-line">
+                  <strong style={{ fontSize: '15px', color: 'var(--gold-primary)' }}>{order.displayId || formatOrderCode(order.id)}</strong>
+                  <span className="meta-sep">•</span>
+                  <span style={{ fontWeight: 700 }}>{order.name}</span>
+                  <span className="meta-sep">•</span>
+                  <span dir="ltr" style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>{order.phone}</span>
                 </div>
                 <div>{getStatusBadge(order.status)}</div>
               </div>
 
-              <div style={{ fontSize: '13px', color: 'var(--ink-secondary)', margin: '4px 0' }}>
+              <div className="order-items-inline">
                 {order.items?.map((item, idx) => (
-                  <span key={idx} style={{ marginLeft: '10px' }}>
-                    {typeof item === 'string'
-                      ? item
-                      : `${item.name} ${item.variant ? `(${item.variant})` : ''} × ${item.qty}`}
+                  <span key={idx} className="order-item-inline">
+                    {typeof item === 'string' ? (
+                      item
+                    ) : (
+                      <>
+                        <img
+                          src={item.img || LOGO}
+                          alt={item.name}
+                          className="order-item-inline-thumb"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== LOGO) e.currentTarget.src = LOGO;
+                          }}
+                        />
+                        <span>
+                          {item.name}
+                          {item.variant ? ` (${item.variant})` : ''}
+                          {item.weight ? ` [${item.weight}]` : ''} × {item.qty}
+                        </span>
+                      </>
+                    )}
                   </span>
                 ))}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+              <div className="order-card-footer">
                 <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
                   {new Date(order.t).toLocaleString('ar-EG')}
                 </span>

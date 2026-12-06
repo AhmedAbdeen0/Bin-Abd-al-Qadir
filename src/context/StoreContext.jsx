@@ -1,8 +1,34 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
-import { api, WEIGHTS, IN_STORE_DRINKS, formatOrderCode } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { api, WEIGHTS, ROAST_LEVELS, IN_STORE_DRINKS, formatOrderCode, enrichOrdersWithProducts } from '../services/api';
 import confetti from 'canvas-confetti';
 
 const StoreContext = createContext(null);
+
+const playNewOrderChime = () => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [587.33, 880]; // D5 -> A5
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.14;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 800);
+  } catch {
+    // ignore autoplay restriction
+  }
+};
 
 export const StoreProvider = ({ children }) => {
   // Theme
@@ -69,6 +95,79 @@ export const StoreProvider = ({ children }) => {
     return !!(token && /admin/i.test(role));
   });
   const [orders, setOrders] = useState([]);
+  const [lastOrdersSync, setLastOrdersSync] = useState(null);
+  const knownOrderIdsRef = useRef(new Set());
+  const ordersInitializedRef = useRef(false);
+
+  const [savedAddressMap, setSavedAddressMap] = useState(() => {
+    try {
+      const raw = localStorage.getItem('bnabd_saved_address');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const savedAddress = useMemo(() => {
+    if (!savedAddressMap) return null;
+    const owner = (savedAddressMap.ownerEmail || '').toLowerCase();
+    const current = (customer?.email || '').toLowerCase();
+    if (owner && current && owner !== current) return null;
+    return savedAddressMap;
+  }, [savedAddressMap, customer?.email]);
+
+  const favOwnerKey = (customer?.email || 'guest').toLowerCase();
+  const [favoritesMap, setFavoritesMap] = useState(() => {
+    try {
+      const raw = localStorage.getItem('bnabd_favorites_map');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const favorites = useMemo(() => {
+    const list = favoritesMap?.[favOwnerKey];
+    return Array.isArray(list) ? list : [];
+  }, [favoritesMap, favOwnerKey]);
+
+  const toggleFavorite = useCallback((productId, productName = '') => {
+    if (!productId) return;
+    setFavoritesMap((prev) => {
+      const current = Array.isArray(prev?.[favOwnerKey]) ? prev[favOwnerKey] : [];
+      const exists = current.includes(productId);
+      const nextList = exists
+        ? current.filter((id) => id !== productId)
+        : [...current, productId];
+      const nextMap = { ...(prev || {}), [favOwnerKey]: nextList };
+      try {
+        localStorage.setItem('bnabd_favorites_map', JSON.stringify(nextMap));
+      } catch {
+        // ignore storage failure
+      }
+      showToast(
+        exists
+          ? `تمت إزالة "${productName || 'المنتج'}" من المفضلة`
+          : `تمت إضافة "${productName || 'المنتج'}" إلى المفضلة`
+      );
+      return nextMap;
+    });
+  }, [favOwnerKey]);
+
+  const isFavorite = useCallback(
+    (productId) => favorites.includes(productId),
+    [favorites]
+  );
+
+  const resolvedOrders = useMemo(
+    () => enrichOrdersWithProducts(orders, products),
+    [orders, products]
+  );
+
+  const resolvedMyOrders = useMemo(
+    () => enrichOrdersWithProducts(myOrders, products),
+    [myOrders, products]
+  );
 
   // Search & Navigation
   const [searchQuery, setSearchQuery] = useState('');
@@ -107,6 +206,8 @@ export const StoreProvider = ({ children }) => {
   const [isMyOrdersOpen, setIsMyOrdersOpen] = useState(false);
   const [isInquiryOpen, setIsInquiryOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState(null);
+  const handledProductLinkRef = useRef(false);
 
   // Toasts
   const [toasts, setToasts] = useState([]);
@@ -133,6 +234,21 @@ export const StoreProvider = ({ children }) => {
       setBeans(fetchedBeans);
       setCovers(fetchedCovers);
       setCategories(Array.isArray(fetchedCategories) ? fetchedCategories : []);
+
+      if (!handledProductLinkRef.current && typeof window !== 'undefined' && Array.isArray(fetchedProducts)) {
+        const params = new URLSearchParams(window.location.search);
+        const sharedId = params.get('product');
+        if (sharedId) {
+          handledProductLinkRef.current = true;
+          const matched = fetchedProducts.find(
+            (p) => String(p.id).toLowerCase() === String(sharedId).trim().toLowerCase()
+          );
+          if (matched) {
+            setQuickViewProduct(matched);
+          }
+          window.history.replaceState({}, '', '/');
+        }
+      }
     } catch (e) {
       console.error('Error loading store data:', e);
       showToast('تعذر تحميل بعض البيانات', 'error');
@@ -150,9 +266,11 @@ export const StoreProvider = ({ children }) => {
     if (!customer?.token) return;
     try {
       const customerOrders = await api.getCustomerOrders(customer.phone || customer.email);
-      setMyOrders(customerOrders);
-    } catch (e) {
-      console.error('Error fetching customer orders:', e);
+      if (Array.isArray(customerOrders)) {
+        setMyOrders(customerOrders);
+      }
+    } catch {
+      // keep existing orders on transient network error
     }
   };
 
@@ -200,25 +318,65 @@ export const StoreProvider = ({ children }) => {
   }, [customer?.token]);
 
   // Sync Admin Orders
-  const loadAdminOrders = async () => {
+  const loadAdminOrders = useCallback(async ({ notifyOnNew = false } = {}) => {
     try {
       const allOrders = await api.getOrders();
-      setOrders(allOrders);
+      if (Array.isArray(allOrders)) {
+        if (notifyOnNew && ordersInitializedRef.current) {
+          const newArrivals = allOrders.filter(
+            (o) => o?.id && !knownOrderIdsRef.current.has(o.id)
+          );
+          if (newArrivals.length > 0) {
+            playNewOrderChime();
+            showToast(
+              newArrivals.length === 1
+                ? 'وصل طلب جديد الآن!'
+                : `وصل ${newArrivals.length} طلبات جديدة الآن!`,
+              'info'
+            );
+          }
+        }
+        knownOrderIdsRef.current = new Set(allOrders.map((o) => o?.id).filter(Boolean));
+        ordersInitializedRef.current = true;
+        setOrders(allOrders);
+        setLastOrdersSync(Date.now());
+      }
     } catch (e) {
       console.error('Error loading admin orders:', e);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (isAdmin) {
-      loadAdminOrders();
+    if (!isAdmin) {
+      knownOrderIdsRef.current = new Set();
+      ordersInitializedRef.current = false;
+      return undefined;
     }
-  }, [isAdmin]);
+    loadAdminOrders({ notifyOnNew: false });
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAdminOrders({ notifyOnNew: true });
+      }
+    }, 45000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadAdminOrders({ notifyOnNew: true });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isAdmin, loadAdminOrders]);
 
   // --------------------------------------------------------------------------
   // Cart Actions
   // --------------------------------------------------------------------------
-  const addToCart = (product, selectedVariant, selectedWeight) => {
+  const addToCart = (product, selectedVariant, selectedWeight, roastLevel = 'وسط') => {
     if (!customer) {
       setAuthNotice('سجّل دخول أو أنشئ حسابك لطلب القهوة وإضافتها للسلة');
       setIsAuthOpen(true);
@@ -227,7 +385,8 @@ export const StoreProvider = ({ children }) => {
 
     const variantName = selectedVariant?.name || '';
     const weightName = selectedWeight.name;
-    const key = `${product.id}_${variantName}_${weightName}`;
+    const roast = roastLevel || 'وسط';
+    const key = `${product.id}_${variantName}_${weightName}_${roast}`;
     const unitPrice = Math.round((selectedVariant?.price || 0) * selectedWeight.ratio);
 
     setCart((prev) => {
@@ -244,7 +403,9 @@ export const StoreProvider = ({ children }) => {
           productId: product.id,
           name: product.name,
           category: product.cat,
+          img: product.img || '',
           variant: variantName,
+          roast,
           weight: weightName,
           weightRatio: selectedWeight.ratio,
           price: unitPrice,
@@ -254,7 +415,7 @@ export const StoreProvider = ({ children }) => {
       ];
     });
 
-    showToast(`تمت إضافة "${product.name}" إلى السلة`);
+    showToast(`تمت إضافة "${product.name}" (تحميص ${roast}) إلى السلة`);
     return true;
   };
 
@@ -278,6 +439,69 @@ export const StoreProvider = ({ children }) => {
 
   const clearCart = () => {
     setCart([]);
+  };
+
+  const reorderFromOrder = (order) => {
+    if (!order?.items || order.items.length === 0) return false;
+    let addedCount = 0;
+
+    setCart((prev) => {
+      const next = [...prev];
+      order.items.forEach((orderItem) => {
+        if (typeof orderItem === 'string') return;
+        const matchedProduct =
+          products.find((p) => p.id && orderItem.productId && p.id === orderItem.productId) ||
+          products.find((p) => p.name?.trim().toLowerCase() === String(orderItem.name || '').trim().toLowerCase());
+        if (!matchedProduct || matchedProduct.available === false) return;
+
+        const variants = matchedProduct.variants?.length
+          ? matchedProduct.variants
+          : [{ name: '', price: matchedProduct.price || 0 }];
+        const matchedVariant =
+          variants.find((v) => v.name === orderItem.variant) || variants[0];
+        const matchedWeight =
+          WEIGHTS.find((w) => w.name === orderItem.weight) || WEIGHTS[0];
+
+        const variantName = matchedVariant?.name || '';
+        const weightName = matchedWeight.name;
+        const roast = orderItem.roast || 'وسط';
+        const key = `${matchedProduct.id}_${variantName}_${weightName}_${roast}`;
+        const unitPrice = Math.round((matchedVariant?.price || 0) * matchedWeight.ratio);
+        const qtyToAdd = Math.max(1, Number(orderItem.qty) || 1);
+        if (unitPrice <= 0) return;
+
+        addedCount += 1;
+        const existingIdx = next.findIndex((i) => i.key === key);
+        if (existingIdx >= 0) {
+          next[existingIdx] = { ...next[existingIdx], qty: next[existingIdx].qty + qtyToAdd };
+        } else {
+          next.push({
+            key,
+            productId: matchedProduct.id,
+            name: matchedProduct.name,
+            category: matchedProduct.cat,
+            img: matchedProduct.img || '',
+            variant: variantName,
+            roast,
+            weight: weightName,
+            weightRatio: matchedWeight.ratio,
+            price: unitPrice,
+            qty: qtyToAdd,
+            beans: matchedProduct.beans || [],
+          });
+        }
+      });
+      return next;
+    });
+
+    if (addedCount > 0) {
+      setIsMyOrdersOpen(false);
+      setIsCartOpen(true);
+      showToast('تمت إضافة أصناف الطلب إلى السلة');
+      return true;
+    }
+    showToast('تعذر إعادة إضافة الأصناف لأنها غير متوفرة حالياً', 'error');
+    return false;
   };
 
   const cartCount = useMemo(() => {
@@ -439,12 +663,40 @@ export const StoreProvider = ({ children }) => {
 
   // Submit Order (from Customer checkout)
   const placeOrder = async (orderPayload) => {
+    const roastSummary = cart
+      .filter((item) => item.roast)
+      .map((item) => `${item.name}${item.variant ? ` (${item.variant})` : ''} [${item.weight}]: تحميص ${item.roast}`)
+      .join(' | ');
+    const combinedNote = [
+      orderPayload.note?.trim(),
+      roastSummary ? `التحميص: ${roastSummary}` : '',
+    ]
+      .filter(Boolean)
+      .join(' — ');
+
     const newOrder = await api.createOrder({
       ...orderPayload,
+      note: combinedNote,
       acct: customer?.phone || orderPayload.phone,
       items: cart,
       total: cartTotal,
     });
+
+    // Save delivery details for future orders
+    try {
+      const nextSavedAddress = {
+        ownerEmail: customer?.email || '',
+        name: orderPayload.name,
+        phone: orderPayload.phone,
+        gov: orderPayload.gov,
+        addr: orderPayload.addr,
+        updatedAt: Date.now(),
+      };
+      localStorage.setItem('bnabd_saved_address', JSON.stringify(nextSavedAddress));
+      setSavedAddressMap(nextSavedAddress);
+    } catch {
+      // ignore storage failure
+    }
 
     clearCart();
     if (customer?.token) {
@@ -482,6 +734,7 @@ export const StoreProvider = ({ children }) => {
     // Catalog Data
     categories,
     weights: WEIGHTS,
+    roastLevels: ROAST_LEVELS,
     inStoreDrinks: IN_STORE_DRINKS,
     products,
     beans,
@@ -495,6 +748,7 @@ export const StoreProvider = ({ children }) => {
     updateCartQty,
     removeFromCart,
     clearCart,
+    reorderFromOrder,
     cartCount,
     cartTotal,
 
@@ -523,10 +777,16 @@ export const StoreProvider = ({ children }) => {
     setIsInquiryOpen,
     isAdminOpen,
     setIsAdminOpen,
+    quickViewProduct,
+    setQuickViewProduct,
 
     // Customer
     customer,
-    myOrders,
+    savedAddress,
+    favorites,
+    toggleFavorite,
+    isFavorite,
+    myOrders: resolvedMyOrders,
     loginCustomer,
     registerCustomer,
     logoutCustomer,
@@ -536,7 +796,8 @@ export const StoreProvider = ({ children }) => {
     isAdmin,
     adminLogin,
     adminLogout,
-    orders,
+    orders: resolvedOrders,
+    lastOrdersSync,
     loadAdminOrders,
     updateOrderStatus,
     saveProduct,

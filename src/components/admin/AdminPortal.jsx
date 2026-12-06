@@ -11,6 +11,8 @@ import {
   Image,
   LogOut,
   ArrowRight,
+  Menu,
+  X,
 } from 'lucide-react';
 
 import { OverviewTab } from './OverviewTab';
@@ -22,69 +24,149 @@ import { ReportsTab } from './ReportsTab';
 import { CoversTab } from './CoversTab';
 
 export const AdminPortal = () => {
-  const { isAdminOpen, setIsAdminOpen, isAdmin, adminLogout } = useStore();
+  const { isAdminOpen, setIsAdminOpen, isAdmin, adminLogout, orders } = useStore();
 
   const [activeTab, setActiveTab] = useState('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // لو مش أدمن أو اللوحة مش مفتوحة — ما تعرضش حاجة
   if (!isAdminOpen || !isAdmin) return null;
 
+  const newOrdersCount = orders.filter((o) => (o.status || 'جديد') === 'جديد').length;
+
   const navItems = [
-    { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
-    { id: 'orders', label: 'الطلبات', icon: ShoppingCart },
-    { id: 'add-product', label: 'إضافة منتج', icon: PlusCircle },
-    { id: 'manage-products', label: 'إدارة المنتجات', icon: Package },
-    { id: 'beans', label: 'أنواع البن', icon: Coffee },
-    { id: 'reports', label: 'التقارير والمبيعات', icon: BarChart3 },
-    { id: 'covers', label: 'صورة الغلاف', icon: Image },
+    { id: 'overview', label: 'نظرة عامة', shortLabel: 'عامة', icon: LayoutDashboard },
+    { id: 'orders', label: 'الطلبات', shortLabel: 'الطلبات', icon: ShoppingCart, badge: newOrdersCount },
+    { id: 'add-product', label: 'إضافة منتج', shortLabel: 'إضافة', icon: PlusCircle },
+    { id: 'manage-products', label: 'إدارة المنتجات', shortLabel: 'المنتجات', icon: Package },
+    { id: 'beans', label: 'أنواع البن', shortLabel: 'البن', icon: Coffee },
+    { id: 'reports', label: 'التقارير والمبيعات', shortLabel: 'التقارير', icon: BarChart3 },
+    { id: 'covers', label: 'صورة الغلاف', shortLabel: 'الغلاف', icon: Image },
   ];
 
+  const handleSelectTab = (id) => {
+    setActiveTab(id);
+    setMobileMenuOpen(false);
+  };
+
   return (
-    <div className="admin-overlay" role="dialog" aria-modal="true">
-      {/* Admin Top Header */}
-      <header className="admin-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <img src={LOGO} alt="" style={{ height: '38px', borderRadius: '4px' }} />
-          <div>
-            <strong style={{ fontSize: '18px', color: 'var(--gold-primary)' }}>لوحة إدارة بن عبدالقادر</strong>
-            <div style={{ fontSize: '11px', color: '#e4d0ba', opacity: 0.8 }}>نظام إدارة المتجر والمبيعات</div>
+    <div className="admin-overlay" role="dialog" aria-modal="true" aria-label="لوحة إدارة بن عبدالقادر">
+      {/* Unified Sticky Top Chrome (Header + Mobile Tab Strip) */}
+      <div className="admin-top-chrome">
+        <header className="admin-header">
+          <div className="admin-brand-group">
+            <button
+              type="button"
+              className="admin-mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? 'إغلاق قائمة الإدارة' : 'فتح قائمة الإدارة'}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+            <img src={LOGO} alt="" className="admin-header-logo" />
+            <div className="admin-title-wrap">
+              <strong className="admin-header-title">لوحة إدارة بن عبدالقادر</strong>
+              <div className="admin-header-sub">نظام إدارة المتجر والمبيعات</div>
+            </div>
           </div>
-        </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => setIsAdminOpen(false)}
-          >
-            <ArrowRight size={15} />
-            رجوع للمتجر
-          </button>
+          <div className="admin-header-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm admin-action-btn"
+              onClick={() => setIsAdminOpen(false)}
+            >
+              <ArrowRight size={15} />
+              <span className="admin-action-label-full">رجوع للمتجر</span>
+              <span className="admin-action-label-short">المتجر</span>
+            </button>
 
-          <button
-            className="btn btn-outline btn-sm"
-            onClick={adminLogout}
-            style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.2)' }}
-          >
-            <LogOut size={14} />
-            خروج
-          </button>
-        </div>
-      </header>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm admin-logout-btn"
+              onClick={adminLogout}
+            >
+              <LogOut size={14} />
+              <span>خروج</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile/Tablet Horizontal Scrollable Quick Tabs (never overlaps header) */}
+        <nav className="admin-mobile-tabs" aria-label="تبويبات الإدارة السريعة">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`admin-mobile-tab ${activeTab === item.id ? 'active' : ''}`}
+                onClick={() => handleSelectTab(item.id)}
+              >
+                <Icon size={16} />
+                <span>{item.label}</span>
+                {item.badge > 0 && <span className="admin-tab-count">{item.badge}</span>}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Collapsible Mobile/Tablet Drawer Overlay */}
+      {mobileMenuOpen && (
+        <>
+          <div className="admin-drawer-backdrop" onClick={() => setMobileMenuOpen(false)} />
+          <nav className="admin-mobile-drawer" aria-label="قائمة أقسام الإدارة">
+            <div className="admin-drawer-head">
+              <span>أقسام لوحة الإدارة</span>
+              <button
+                type="button"
+                className="drawer-close"
+                style={{ color: '#f7ede2' }}
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="إغلاق"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="admin-drawer-links">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`admin-nav-item ${activeTab === item.id ? 'active' : ''}`}
+                    onClick={() => handleSelectTab(item.id)}
+                  >
+                    <Icon size={18} />
+                    <span style={{ flex: 1 }}>{item.label}</span>
+                    {item.badge > 0 && <span className="admin-tab-count">{item.badge}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        </>
+      )}
 
       {/* Admin Dashboard Layout */}
       <div className="admin-layout">
-        {/* Navigation Sidebar */}
+        {/* Desktop Sidebar */}
         <nav className="admin-sidebar" aria-label="أقسام الإدارة">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
+                type="button"
                 className={`admin-nav-item ${activeTab === item.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => handleSelectTab(item.id)}
               >
                 <Icon size={18} />
-                <span>{item.label}</span>
+                <span style={{ flex: 1 }}>{item.label}</span>
+                {item.badge > 0 && <span className="admin-tab-count">{item.badge}</span>}
               </button>
             );
           })}
@@ -92,9 +174,9 @@ export const AdminPortal = () => {
 
         {/* Main Workspace Area */}
         <main className="admin-content">
-          {activeTab === 'overview' && <OverviewTab onNavigateTab={(tab) => setActiveTab(tab)} />}
+          {activeTab === 'overview' && <OverviewTab onNavigateTab={(tab) => handleSelectTab(tab)} />}
           {activeTab === 'orders' && <OrdersTab />}
-          {activeTab === 'add-product' && <AddProductTab onProductCreated={() => setActiveTab('manage-products')} />}
+          {activeTab === 'add-product' && <AddProductTab onProductCreated={() => handleSelectTab('manage-products')} />}
           {activeTab === 'manage-products' && <ManageProductsTab />}
           {activeTab === 'beans' && <BeansTab />}
           {activeTab === 'reports' && <ReportsTab />}

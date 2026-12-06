@@ -16,6 +16,8 @@ export const WEIGHTS = [
   { id: 'w4', name: 'كيلو',      ratio: 1.0,   grams: '1000 جم' },
 ];
 
+export const ROAST_LEVELS = ['فاتح', 'وسط', 'غامق'];
+
 // مشروبات المحل (ثابتة لأنها غير مرتبطة بالباك إند)
 export const IN_STORE_DRINKS = [
   { name: 'قهوة تركي',     price: 20 },
@@ -86,6 +88,19 @@ const fetchWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
   }
 };
 
+const fetchWithRetry = async (url, options = {}, timeoutMs = 8000, retries = 1) => {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetchWithTimeout(url, options, timeoutMs);
+    } catch {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    }
+  }
+  return null;
+};
+
 const isAdminRole = (role) => /admin/i.test(String(role || ''));
 
 const getAdminToken = () => {
@@ -148,21 +163,201 @@ const DUMMY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQV
 
 const isUUID = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
-const mapOrderDto = (o, idx = 0) => {
+const weightNameToRatio = (weightName) => {
+  const found = WEIGHTS.find((w) => w.name === weightName);
+  return found ? found.ratio : 0.125;
+};
+
+const normalizeText = (v) => String(v || '').trim().toLowerCase();
+
+const isPlaceholderCustomerName = (name) => {
+  const n = normalizeText(name);
+  return !n || n === 'order' || n === 'عميل';
+};
+
+const extractEmailPrefix = (email) => {
+  const clean = String(email || '').trim();
+  return clean.includes('@') ? clean.split('@')[0].trim() : '';
+};
+
+export const enrichOrderWithProducts = (order, products = []) => {
+  if (!order || typeof order !== 'object') return order;
+
+  const productList = Array.isArray(products) ? products : [];
+  const byId = new Map(
+    productList
+      .filter((p) => p?.id)
+      .map((p) => [String(p.id).toLowerCase(), p])
+  );
+  const byName = new Map(
+    productList
+      .filter((p) => p?.name)
+      .map((p) => [normalizeText(p.name), p])
+  );
+
+  const hasExplicitField = Object.prototype.hasOwnProperty.call(order, '_explicitCustomerName');
+  const explicitCustomerName = hasExplicitField
+    ? (!isPlaceholderCustomerName(order._explicitCustomerName) ? String(order._explicitCustomerName).trim() : '')
+    : (!isPlaceholderCustomerName(order.name) ? String(order.name).trim() : '');
+  const emailPrefix = order._emailPrefix || extractEmailPrefix(order.email);
+  const detectedUsernames = [];
+
+  const resolvedItems = (order.items || []).map((item) => {
+    if (typeof item === 'string') return item;
+
+    const itemProdId = String(item.productId || item.prouctId || '').trim().toLowerCase();
+    const explicitItemName = String(item.explicitProductName || '').trim();
+    const rawItemName = String(item.rawName ?? item.name ?? '').trim();
+
+    let matchedProduct = itemProdId ? byId.get(itemProdId) : null;
+
+    if (!matchedProduct && explicitItemName) {
+      matchedProduct = byName.get(normalizeText(explicitItemName)) || null;
+    }
+
+    if (!matchedProduct && rawItemName) {
+      matchedProduct = byName.get(normalizeText(rawItemName)) || null;
+    }
+
+    let priceMatches = [];
+    if (!matchedProduct && productList.length > 0) {
+      const ratio = weightNameToRatio(item.weight);
+      const itemPrice = Number(item.price) || 0;
+      const itemQty = Number(item.qty) || 1;
+
+      priceMatches = productList.filter((p) => {
+        const variants = Array.isArray(p.variants) && p.variants.length > 0
+          ? p.variants
+          : [{ name: '', price: Number(p.price) || 0 }];
+        return variants.some((v) => {
+          const variantMatches = !item.variant || !v.name || v.name === item.variant;
+          if (!variantMatches) return false;
+          const basePrice = Number(v.price) || 0;
+          const expectedUnit = Math.round(basePrice * ratio);
+          return (
+            expectedUnit === itemPrice ||
+            Math.round(expectedUnit * itemQty) === itemPrice ||
+            Math.round(basePrice) === itemPrice
+          );
+        });
+      });
+
+      if (priceMatches.length === 1) {
+        matchedProduct = priceMatches[0];
+      }
+    }
+
+    const rawMatchesKnownProduct = !!(rawItemName && byName.has(normalizeText(rawItemName)));
+    const looksLikeUsernameHandle = /^[A-Za-z0-9._@+-]+$/.test(rawItemName);
+
+    const isSwappedUsername =
+      !!rawItemName &&
+      !rawMatchesKnownProduct &&
+      (
+        (matchedProduct && normalizeText(matchedProduct.name) !== normalizeText(rawItemName)) ||
+        priceMatches.length > 0 ||
+        (explicitCustomerName && normalizeText(rawItemName) === normalizeText(explicitCustomerName)) ||
+        (emailPrefix && normalizeText(rawItemName) === normalizeText(emailPrefix)) ||
+        (!explicitCustomerName && productList.length > 0 && looksLikeUsernameHandle)
+      );
+
+    if (isSwappedUsername) {
+      detectedUsernames.push(rawItemName);
+    }
+
+    let resolvedItemName;
+    if (matchedProduct) {
+      resolvedItemName = matchedProduct.name;
+    } else if (isSwappedUsername) {
+      resolvedItemName =
+        priceMatches.length > 1
+          ? priceMatches.map((p) => p.name).join(' / ')
+          : 'صنف قهوة بن عبدالقادر';
+    } else {
+      resolvedItemName = explicitItemName || rawItemName || 'صنف قهوة بن عبدالقادر';
+    }
+
+    const matchedVariant = matchedProduct?.variants?.find((v) => !item.variant || v.name === item.variant)
+      || matchedProduct?.variants?.[0];
+    const kiloPrice = Number(matchedVariant?.price ?? matchedProduct?.price ?? item.kiloPrice) || 0;
+    const ratio = weightNameToRatio(item.weight);
+    const qty = Number(item.qty) || 1;
+    const rawItemPrice = Number(item.price) || 0;
+    const expectedUnit = kiloPrice > 0 ? Math.round(kiloPrice * ratio) : 0;
+    const isRawLineTotal = qty > 1 && expectedUnit > 0 && rawItemPrice === expectedUnit * qty;
+    const unitPrice = isRawLineTotal ? expectedUnit : (rawItemPrice || expectedUnit);
+    const lineTotal = isRawLineTotal ? rawItemPrice : unitPrice * qty;
+
+    return {
+      ...item,
+      productId: matchedProduct?.id || item.productId || '',
+      name: resolvedItemName,
+      img: matchedProduct?.img || item.img || '',
+      category: matchedProduct?.cat || item.category || '',
+      beans: Array.isArray(matchedProduct?.beans) && matchedProduct.beans.length > 0
+        ? matchedProduct.beans
+        : (Array.isArray(item.beans) ? item.beans : []),
+      kiloPrice,
+      unitPrice,
+      lineTotal,
+    };
+  });
+
+  const resolvedCustomerName =
+    explicitCustomerName ||
+    detectedUsernames[0] ||
+    emailPrefix ||
+    'عميل';
+
+  return {
+    ...order,
+    name: resolvedCustomerName,
+    items: resolvedItems,
+  };
+};
+
+export const enrichOrdersWithProducts = (orders = [], products = []) =>
+  Array.isArray(orders) ? orders.map((o) => enrichOrderWithProducts(o, products)) : [];
+
+const mapOrderDto = (o, idx = 0, products = []) => {
   const fullAddr = String(o.address || '').trim();
   const sepIdx = fullAddr.indexOf(' - ');
   const gov = sepIdx >= 0 ? fullAddr.slice(0, sepIdx).trim() : fullAddr;
   const addr = sepIdx >= 0 ? fullAddr.slice(sepIdx + 3).trim() : '';
 
-  const rawName = String(o.name || '').trim();
-  const displayName = rawName && rawName.toLowerCase() !== 'order' ? rawName : 'عميل';
+  const explicitCustomerName = [
+    o.customerName,
+    o.disPlayName,
+    o.displayName,
+    o.fullName,
+    o.clientName,
+    o.userName,
+    o.username,
+    o.buyerName,
+    o.user?.displayName,
+    o.user?.disPlayName,
+    o.user?.fullName,
+    o.user?.name,
+    o.user?.userName,
+    o.name,
+  ]
+    .map((v) => String(v || '').trim())
+    .find((v) => !isPlaceholderCustomerName(v)) || '';
 
-  return {
+  const email = String(o.email || o.buyerEmail || o.user?.email || '').trim();
+  const emailPrefix = extractEmailPrefix(email);
+
+  const rawDate = o.orderDate || o.createdAt || o.createdDate || o.date;
+  const parsedTs = rawDate ? Date.parse(rawDate) : NaN;
+
+  const mapped = {
     id: o.id,
     displayId: `طلب #${idx + 1}`,
-    name: displayName,
+    name: explicitCustomerName || emailPrefix || 'عميل',
+    _explicitCustomerName: explicitCustomerName,
+    _emailPrefix: emailPrefix,
     phone: o.phoneNumber,
-    email: o.email || '',
+    email,
     acct: o.phoneNumber,
     addr,
     gov,
@@ -175,18 +370,19 @@ const mapOrderDto = (o, idx = 0) => {
       : o.orderStatus,
     rawStatus: o.orderStatus,
     items: (o.orderItemDtos || []).map((i) => ({
-      name: i.productName,
+      productId: i.prouctId || i.productId || i.product?.id || '',
+      explicitProductName: String(i.product?.name || i.itemName || i.productTitle || i.title || '').trim(),
+      rawName: String(i.productName || '').trim(),
+      name: String(i.productName || '').trim(),
       price: i.price,
       qty: i.quantity,
-      variant: i.coffeeVariant === 'Plain' ? 'ساده' : i.coffeeVariant === 'Spiced' ? 'محوج' : i.coffeeVariant,
-      weight:
-        i.coffeeWeight === 'QUARTER_KILO' ? 'ربع كيلو'
-        : i.coffeeWeight === 'HALF_KILO' ? 'نصف كيلو'
-        : i.coffeeWeight === 'KILO' ? 'كيلو'
-        : 'ثمن كيلو',
+      variant: enumToVariant(i.coffeeVariant) || (i.coffeeVariant || ''),
+      weight: enumToWeight(i.coffeeWeight).name,
     })),
-    t: Date.now(),
+    t: !Number.isNaN(parsedTs) ? parsedTs : Date.now(),
   };
+
+  return products.length > 0 ? enrichOrderWithProducts(mapped, products) : mapped;
 };
 
 // ============================================================================
@@ -201,17 +397,17 @@ export const api = {
   async getProducts() {
     try {
       const [prodRes, catRes, beanRes] = await Promise.all([
-        fetch(`${API_BASE}/api/Product`),
-        fetch(`${API_BASE}/api/Category`),
-        fetch(`${API_BASE}/api/Bean`),
+        fetchWithRetry(`${API_BASE}/api/Product`),
+        fetchWithRetry(`${API_BASE}/api/Category`),
+        fetchWithRetry(`${API_BASE}/api/Bean`),
       ]);
 
-      const backendProducts = prodRes.ok ? await prodRes.json() : [];
-      const categories     = catRes.ok  ? await catRes.json()  : [];
-      const beans          = beanRes.ok ? await beanRes.json() : [];
+      const backendProducts = prodRes?.ok ? await prodRes.json() : [];
+      const categories     = catRes?.ok  ? await catRes.json()  : [];
+      const beans          = beanRes?.ok ? await beanRes.json() : [];
 
-      const catMap  = Object.fromEntries(categories.map((c) => [c.id, c.name]));
-      const beanMap = Object.fromEntries(beans.map((b) => [b.id, b.name]));
+      const catMap  = Object.fromEntries((Array.isArray(categories) ? categories : []).map((c) => [c.id, c.name]));
+      const beanMap = Object.fromEntries((Array.isArray(beans) ? beans : []).map((b) => [b.id, b.name]));
 
       if (!Array.isArray(backendProducts)) return [];
 
@@ -237,8 +433,7 @@ export const api = {
           img:        p.pictureUrl || '',
         };
       });
-    } catch (err) {
-      console.error('فشل جلب المنتجات:', err);
+    } catch {
       return [];
     }
   },
@@ -351,15 +546,17 @@ export const api = {
   // 2. الطلبات — /api/Order
   // --------------------------------------------------------------------------
   async getOrders() {
+    if (!getAdminToken()) return [];
     try {
-      const res = await fetch(`${API_BASE}/api/Order`, { headers: withAdminAuth() });
-      if (!res.ok) return [];
+      const res = await fetchWithRetry(`${API_BASE}/api/Order`, { headers: withAdminAuth() });
+      if (!res) return null;
+      if (res.status === 401 || res.status === 403) return [];
+      if (!res.ok) return null;
       const orders = await res.json();
       if (!Array.isArray(orders)) return [];
-      return orders.map(mapOrderDto);
-    } catch (err) {
-      console.error('getOrders error:', err);
-      return [];
+      return orders.map((o, idx) => mapOrderDto(o, idx));
+    } catch {
+      return null;
     }
   },
 
@@ -367,21 +564,23 @@ export const api = {
     try {
       const user = getStored('bnabd_current_user', null);
       if (user?.token) {
-        const res = await fetch(`${API_BASE}/api/Order/UserOrders`, {
+        const res = await fetchWithRetry(`${API_BASE}/api/Order/UserOrders`, {
           headers: { Authorization: `Bearer ${user.token}` },
         });
+        if (!res) return null;
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list)) {
-            return list.map(mapOrderDto);
+            return list.map((o, idx) => mapOrderDto(o, idx));
           }
         }
       }
+      if (!getAdminToken()) return [];
       const all = await this.getOrders();
+      if (!Array.isArray(all)) return null;
       return all.filter((o) => o.phone === phone || o.acct === phone);
-    } catch (err) {
-      console.error('getCustomerOrders error:', err);
-      return [];
+    } catch {
+      return null;
     }
   },
 
@@ -449,12 +648,11 @@ export const api = {
   // --------------------------------------------------------------------------
   async getBeans() {
     try {
-      const res = await fetch(`${API_BASE}/api/Bean`);
-      if (!res.ok) return [];
+      const res = await fetchWithRetry(`${API_BASE}/api/Bean`);
+      if (!res?.ok) return [];
       const beans = await res.json();
       return Array.isArray(beans) ? beans : [];
-    } catch (err) {
-      console.error('getBeans error:', err);
+    } catch {
       return [];
     }
   },
@@ -482,13 +680,12 @@ export const api = {
   // --------------------------------------------------------------------------
   async getCategories() {
     try {
-      const res = await fetch(`${API_BASE}/api/Category`);
-      if (!res.ok) return [];
+      const res = await fetchWithRetry(`${API_BASE}/api/Category`);
+      if (!res?.ok) return [];
       const list = await res.json();
       if (!Array.isArray(list)) return [];
       return list.map((c) => ({ id: c.id, name: c.name, title: c.name, desc: '' }));
-    } catch (err) {
-      console.error('getCategories error:', err);
+    } catch {
       return [];
     }
   },
@@ -543,7 +740,7 @@ export const api = {
         .map((item) => ({
           prouctId: item.productId,
           productName: item.name,
-          productDescription: item.variant || '',
+          productDescription: [item.variant, item.roast ? `تحميص ${item.roast}` : ''].filter(Boolean).join(' • '),
           quantity: item.qty || 1,
           price: item.price,
           coffeeVariant: item.variant === 'محوج' ? 2 : 1,
@@ -558,12 +755,16 @@ export const api = {
       .map((item) => {
         const weight = enumToWeight(item.coffeeWeight);
         const variant = enumToVariant(item.coffeeVariant);
+        const desc = String(item.productDescription || '');
+        const roastMatch = desc.match(/تحميص\s+(فاتح|وسط|غامق)/);
+        const roast = roastMatch ? roastMatch[1] : 'وسط';
         const productId = item.prouctId;
         return {
-          key: `${productId}_${variant}_${weight.name}`,
+          key: `${productId}_${variant}_${weight.name}_${roast}`,
           productId,
           name: item.productName || 'منتج',
           variant,
+          roast,
           weight: weight.name,
           weightRatio: weight.ratio,
           price: item.price,
@@ -650,10 +851,27 @@ export const api = {
       claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/mobilephone'] ||
       claims.phone_number ||
       '';
+    const claimName =
+      claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] ||
+      claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname'] ||
+      claims.unique_name ||
+      claims.name ||
+      claims.given_name ||
+      '';
+    const resolvedName = [
+      user.displayName,
+      user.disPlayName,
+      user.fullName,
+      user.name,
+      user.userName,
+      claimName,
+    ]
+      .map((v) => String(v || '').trim())
+      .find((v) => !isPlaceholderCustomerName(v));
     const session = {
       token: user.token,
       id: user.id,
-      name: user.name || 'عميل',
+      name: resolvedName || cleanEmail.split('@')[0] || 'عميل',
       email: cleanEmail,
       phone: claimPhone,
       role: user.role,

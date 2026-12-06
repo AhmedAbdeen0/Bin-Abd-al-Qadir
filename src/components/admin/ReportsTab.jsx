@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useStore } from '../../context/StoreContext';
-import { Calendar, TrendingUp, Award, DollarSign, ShoppingBag } from 'lucide-react';
+import { formatOrderCode } from '../../services/api';
+import { Download } from 'lucide-react';
 
 const toYMD = (d) => d.toISOString().split('T')[0];
 
@@ -118,15 +119,64 @@ export const ReportsTab = () => {
     };
   }, [orders, fromDate, toDate, statusFilter]);
 
+  const handleExportCsv = () => {
+    const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = ['رقم الطلب', 'التاريخ', 'العميل', 'الموبايل', 'العنوان', 'الحالة', 'الإجمالي (ج.م)', 'الأصناف', 'ملاحظات'];
+    const rows = reportData.orders.map((o) => {
+      const itemsSummary = (o.items || [])
+        .map((it) =>
+          typeof it === 'string'
+            ? it
+            : `${it.name}${it.variant ? ` (${it.variant})` : ''} [${it.weight || ''}] × ${it.qty || 1}`
+        )
+        .join(' | ');
+      return [
+        o.displayId || formatOrderCode(o.id),
+        new Date(o.t).toLocaleString('ar-EG'),
+        o.name,
+        o.phone,
+        [o.gov, o.addr].filter(Boolean).join(' - '),
+        o.status || 'جديد',
+        o.total,
+        itemsSummary,
+        o.note || '',
+      ]
+        .map(escapeCell)
+        .join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ben-abdelqader-orders-${fromDate}-to-${toDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div>
-      <h2 style={{ fontSize: '22px', fontWeight: 900, marginBottom: '16px' }}>
-        التقارير والمؤشرات المالية
-      </h2>
+      <div className="admin-section-row" style={{ marginTop: 0, marginBottom: '16px' }}>
+        <h2 style={{ fontSize: '22px', fontWeight: 900 }}>
+          التقارير والمؤشرات المالية
+        </h2>
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={handleExportCsv}
+          disabled={reportData.orders.length === 0}
+        >
+          <Download size={15} />
+          <span>تصدير Excel (CSV)</span>
+        </button>
+      </div>
 
       {/* Filter Control Card */}
       <div className="order-card" style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+        <div className="admin-reports-filters">
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>
               من تاريخ:
@@ -165,7 +215,7 @@ export const ReportsTab = () => {
         </div>
 
         {/* Quick Date Presets */}
-        <div className="chips-container" style={{ marginTop: '14px' }}>
+        <div className="chips-container chips-scroll-mobile" style={{ marginTop: '14px' }}>
           <button className="cat-nav-btn btn-sm" onClick={() => setPreset('today')}>اليوم</button>
           <button className="cat-nav-btn btn-sm" onClick={() => setPreset('7days')}>آخر 7 أيام</button>
           <button className="cat-nav-btn btn-sm" onClick={() => setPreset('30days')}>آخر 30 يوم</button>
@@ -191,14 +241,14 @@ export const ReportsTab = () => {
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-value" style={{ fontSize: '17px', color: 'var(--ink-primary)' }}>
+          <div className="kpi-value" style={{ fontSize: '16px', color: 'var(--ink-primary)', wordBreak: 'break-word' }}>
             {reportData.productList[0]?.name || '-'}
           </div>
           <div className="kpi-label">التوليفة الأكثر طلباً</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-value" style={{ fontSize: '17px', color: 'var(--ink-primary)' }}>
+          <div className="kpi-value" style={{ fontSize: '16px', color: 'var(--ink-primary)' }}>
             {reportData.peakDay ? new Date(reportData.peakDay + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'numeric' }) : '-'}
           </div>
           <div className="kpi-label">اليوم الأعلى مبيعاً</div>
@@ -216,14 +266,14 @@ export const ReportsTab = () => {
             لا توجد مبيعات مسجلة في هذا النطاق الزمني.
           </p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '14px' }}>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
               <thead>
-                <tr style={{ borderBottom: '2px solid var(--border-subtle)', color: 'var(--ink-muted)' }}>
-                  <th style={{ padding: '8px' }}>التاريخ</th>
-                  <th style={{ padding: '8px' }}>الطلبات</th>
-                  <th style={{ padding: '8px' }}>المبيعات</th>
-                  <th style={{ padding: '8px', minWidth: '120px' }}>النسبة</th>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الطلبات</th>
+                  <th>المبيعات</th>
+                  <th style={{ minWidth: '100px' }}>النسبة</th>
                 </tr>
               </thead>
               <tbody>
@@ -237,13 +287,13 @@ export const ReportsTab = () => {
                   });
 
                   return (
-                    <tr key={day} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                      <td style={{ padding: '10px 8px', fontWeight: 700 }}>{formattedDate}</td>
-                      <td style={{ padding: '10px 8px' }}>{item.count} طلب</td>
-                      <td style={{ padding: '10px 8px', fontWeight: 800, color: 'var(--gold-primary)' }}>
+                    <tr key={day}>
+                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{formattedDate}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{item.count} طلب</td>
+                      <td style={{ fontWeight: 800, color: 'var(--gold-primary)', whiteSpace: 'nowrap' }}>
                         {item.revenue} ج.م
                       </td>
-                      <td style={{ padding: '10px 8px' }}>
+                      <td>
                         <div
                           style={{
                             height: '8px',
@@ -282,21 +332,21 @@ export const ReportsTab = () => {
             لا توجد بيانات للأصناف المباعة.
           </p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '14px' }}>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
               <thead>
-                <tr style={{ borderBottom: '2px solid var(--border-subtle)', color: 'var(--ink-muted)' }}>
-                  <th style={{ padding: '8px' }}>المنتج والتوليفة</th>
-                  <th style={{ padding: '8px' }}>الكمية المطلوبة</th>
-                  <th style={{ padding: '8px' }}>إجمالي المبيعات</th>
+                <tr>
+                  <th>المنتج والتوليفة</th>
+                  <th>الكمية</th>
+                  <th>إجمالي المبيعات</th>
                 </tr>
               </thead>
               <tbody>
                 {reportData.productList.map((prod, idx) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td style={{ padding: '10px 8px', fontWeight: 700 }}>{prod.name}</td>
-                    <td style={{ padding: '10px 8px' }}>{prod.qty} قطعة</td>
-                    <td style={{ padding: '10px 8px', fontWeight: 800, color: 'var(--gold-primary)' }}>
+                  <tr key={idx}>
+                    <td style={{ fontWeight: 700 }}>{prod.name}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{prod.qty} قطعة</td>
+                    <td style={{ fontWeight: 800, color: 'var(--gold-primary)', whiteSpace: 'nowrap' }}>
                       {prod.revenue > 0 ? `${prod.revenue} ج.م` : '-'}
                     </td>
                   </tr>

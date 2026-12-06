@@ -148,22 +148,17 @@ export const CoversTab = () => {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {sortedCovers.map((cover, idx) => (
           <div key={cover.id} className="order-card" style={{ margin: '0' }}>
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
+            <div className="admin-cover-body">
               {cover.img && (
                 <img
                   src={cover.img}
                   alt=""
-                  style={{
-                    width: '120px',
-                    height: '70px',
-                    objectFit: 'cover',
-                    borderRadius: 'var(--radius-sm)',
-                  }}
+                  className="admin-cover-thumb"
                 />
               )}
 
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                   <strong style={{ fontSize: '16px' }}>{cover.title || 'بدون عنوان'}</strong>
                   <span className={`badge ${cover.active ? 'badge-accepted' : 'badge-rejected'}`}>
                     {cover.active ? 'مفعلة في الواجهة' : 'متوقفة'}
@@ -177,7 +172,7 @@ export const CoversTab = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', marginTop: '12px', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
+            <div className="admin-cover-actions">
               <button
                 className="btn btn-outline btn-sm"
                 onClick={() => handleToggleActive(cover)}
@@ -205,9 +200,8 @@ export const CoversTab = () => {
               </button>
 
               <button
-                className="btn btn-danger btn-sm"
+                className="btn btn-danger btn-sm admin-cover-del"
                 onClick={() => handleDelete(cover.id, cover.title)}
-                style={{ marginRight: 'auto' }}
               >
                 <Trash2 size={14} />
                 حذف

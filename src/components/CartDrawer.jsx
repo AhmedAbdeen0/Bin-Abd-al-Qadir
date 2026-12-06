@@ -1,14 +1,17 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
+import { LOGO } from '../assets/logo';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowLeft } from 'lucide-react';
 
 export const CartDrawer = () => {
   const {
     cart,
+    products,
     isCartOpen,
     setIsCartOpen,
     updateCartQty,
     removeFromCart,
+    clearCart,
     cartTotal,
     setIsCheckoutOpen,
   } = useStore();
@@ -18,6 +21,12 @@ export const CartDrawer = () => {
   const handleCheckoutClick = () => {
     setIsCartOpen(false);
     setIsCheckoutOpen(true);
+  };
+
+  const resolveThumb = (item) => {
+    if (item.img) return item.img;
+    const found = products.find((p) => p.id === item.productId);
+    return found?.img || LOGO;
   };
 
   return (
@@ -30,13 +39,26 @@ export const CartDrawer = () => {
             <ShoppingBag size={22} color="#db8b3a" />
             <span>سلتك ({cart.length})</span>
           </div>
-          <button
-            className="drawer-close"
-            onClick={() => setIsCartOpen(false)}
-            aria-label="إغلاق السلة"
-          >
-            <X size={20} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {cart.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={clearCart}
+                style={{ fontSize: '12px', padding: '5px 9px' }}
+              >
+                <Trash2 size={13} />
+                <span>تفريغ</span>
+              </button>
+            )}
+            <button
+              className="drawer-close"
+              onClick={() => setIsCartOpen(false)}
+              aria-label="إغلاق السلة"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {/* Cart Items List */}
@@ -65,10 +87,18 @@ export const CartDrawer = () => {
           ) : (
             cart.map((item) => (
               <div key={item.key} className="cart-item">
+                <img
+                  src={resolveThumb(item)}
+                  alt={item.name}
+                  className="cart-item-thumb"
+                  onError={(e) => {
+                    if (e.currentTarget.src !== LOGO) e.currentTarget.src = LOGO;
+                  }}
+                />
                 <div className="cart-item-info">
                   <h4 className="cart-item-title">{item.name}</h4>
                   <div className="cart-item-meta">
-                    {[item.variant, item.weight].filter(Boolean).join(' • ')}
+                    {[item.variant, item.roast ? `تحميص ${item.roast}` : '', item.weight].filter(Boolean).join(' • ')}
                   </div>
                   <div className="cart-item-price">
                     {item.price * item.qty} ج.م{' '}
@@ -103,7 +133,7 @@ export const CartDrawer = () => {
                 <button
                   onClick={() => removeFromCart(item.key)}
                   className="btn-icon"
-                  style={{ width: '32px', height: '32px', color: '#dc2626' }}
+                  style={{ width: '32px', height: '32px', color: '#dc2626', flexShrink: 0 }}
                   title="حذف من السلة"
                 >
                   <Trash2 size={16} />

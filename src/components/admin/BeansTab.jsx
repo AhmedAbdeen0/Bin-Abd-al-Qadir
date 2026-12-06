@@ -46,7 +46,7 @@ export const BeansTab = () => {
         <label htmlFor="bname" style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '8px' }}>
           إضافة نوع أو محصول بن جديد
         </label>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div className="admin-inline-add">
           <input
             id="bname"
             type="text"
@@ -63,7 +63,7 @@ export const BeansTab = () => {
       </form>
 
       {/* Beans List Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px' }}>
+      <div className="admin-beans-grid">
         {beans.map((bean) => {
           const usage = getUsageCount(bean.name);
           return (
@@ -74,14 +74,15 @@ export const BeansTab = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '12px 16px',
+                padding: '12px 14px',
                 margin: '0',
+                minWidth: 0,
               }}
             >
-              <div>
-                <strong style={{ fontSize: '16px', color: 'var(--ink-primary)' }}>
-                  <Coffee size={15} color="#db8b3a" style={{ marginLeft: '6px', verticalAlign: 'middle' }} />
-                  {bean.name}
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ fontSize: '15px', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Coffee size={15} color="#db8b3a" style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bean.name}</span>
                 </strong>
                 <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '2px' }}>
                   مستخدم في {usage} منتج
@@ -90,7 +91,7 @@ export const BeansTab = () => {
 
               <button
                 className="btn-icon"
-                style={{ width: '32px', height: '32px', color: '#dc2626' }}
+                style={{ width: '38px', height: '38px', color: '#dc2626', flexShrink: 0 }}
                 onClick={() => handleDelete(bean.id, bean.name)}
                 title="حذف هذا النوع"
               >

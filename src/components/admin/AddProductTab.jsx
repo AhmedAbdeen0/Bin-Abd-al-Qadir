@@ -17,6 +17,7 @@ export const AddProductTab = ({ onProductCreated }) => {
   const [category, setCategory] = useState(() => availableCategories[0] || '__new');
   const [customCat, setCustomCat] = useState('');
   const [price, setPrice] = useState('');
+  const [spicedPrice, setSpicedPrice] = useState('');
   const [selectedBeans, setSelectedBeans] = useState([]);
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
@@ -60,6 +61,7 @@ export const AddProductTab = ({ onProductCreated }) => {
     const trimmedName = name.trim();
     const finalCat = category === '__new' ? customCat.trim() : category;
     const numPrice = Number(price);
+    const numSpiced = spicedPrice !== '' ? Number(spicedPrice) : 0;
 
     if (!trimmedName) {
       setError('يرجى إدخال اسم المنتج أو التوليفة');
@@ -73,6 +75,14 @@ export const AddProductTab = ({ onProductCreated }) => {
       setError('يرجى إدخال سعر صحيح للكيلو');
       return;
     }
+    if (numSpiced > 0 && numSpiced <= numPrice) {
+      setError('سعر المحوج لازم يكون أكبر من سعر السادة');
+      return;
+    }
+
+    const variants = numSpiced > numPrice
+      ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numSpiced }]
+      : [{ name: '', price: numPrice }];
 
     setIsSubmitting(true);
     try {
@@ -80,7 +90,7 @@ export const AddProductTab = ({ onProductCreated }) => {
         name: trimmedName,
         cat: finalCat,
         price: numPrice,
-        variants: [{ name: '', price: numPrice }],
+        variants,
         beans: selectedBeans,
         img: image,
         available: true,
@@ -89,6 +99,7 @@ export const AddProductTab = ({ onProductCreated }) => {
       setSuccessMsg(`تمت إضافة منتج "${trimmedName}" بنجاح!`);
       setName('');
       setPrice('');
+      setSpicedPrice('');
       setSelectedBeans([]);
       setImage('');
       setCustomCat('');
@@ -143,7 +154,7 @@ export const AddProductTab = ({ onProductCreated }) => {
           />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div className="admin-form-grid">
           <div className="form-group">
             <label htmlFor="pcat">الفئة / القسم *</label>
             <select
@@ -161,7 +172,7 @@ export const AddProductTab = ({ onProductCreated }) => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="pprice">سعر الكيلو (ج.م) *</label>
+            <label htmlFor="pprice">سعر الكيلو ساده (ج.م) *</label>
             <input
               id="pprice"
               type="number"
@@ -172,6 +183,18 @@ export const AddProductTab = ({ onProductCreated }) => {
               required
             />
           </div>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="psprice">سعر الكيلو محوج (اختياري)</label>
+          <input
+            id="psprice"
+            type="number"
+            min="1"
+            placeholder="اتركه فارغاً لو نوع واحد بدون محوج"
+            value={spicedPrice}
+            onChange={(e) => setSpicedPrice(e.target.value)}
+          />
         </div>
 
         {category === '__new' && (

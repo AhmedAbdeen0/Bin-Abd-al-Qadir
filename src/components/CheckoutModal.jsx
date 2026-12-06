@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import { X, CheckCircle2, MessageCircle, Phone, Truck } from 'lucide-react';
 
@@ -9,17 +9,46 @@ export const CheckoutModal = () => {
     cart,
     cartTotal,
     customer,
+    savedAddress,
     placeOrder,
   } = useStore();
 
-  const [name, setName] = useState(customer?.name || '');
-  const [phone, setPhone] = useState(customer?.phone || '');
-  const [gov, setGov] = useState('سوهاج');
-  const [addr, setAddr] = useState('');
+  const initialCustomerName = savedAddress?.name || (customer?.name && customer.name !== 'عميل' ? customer.name : '');
+  const [name, setName] = useState(initialCustomerName);
+  const [phone, setPhone] = useState(savedAddress?.phone || customer?.phone || '');
+  const [gov, setGov] = useState(savedAddress?.gov || 'سوهاج');
+  const [addr, setAddr] = useState(savedAddress?.addr || '');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [usedSavedAddress, setUsedSavedAddress] = useState(false);
+
+  useEffect(() => {
+    if (!isCheckoutOpen) return;
+    let filledFromSaved = false;
+    if (!name) {
+      const nextName = savedAddress?.name || (customer?.name && customer.name !== 'عميل' ? customer.name : '');
+      if (nextName) setName(nextName);
+    }
+    if (!phone) {
+      const nextPhone = savedAddress?.phone || customer?.phone || '';
+      if (nextPhone) {
+        setPhone(nextPhone);
+        if (savedAddress?.phone) filledFromSaved = true;
+      }
+    }
+    if (!addr && savedAddress?.addr) {
+      setAddr(savedAddress.addr);
+      filledFromSaved = true;
+    }
+    if (savedAddress?.gov && gov === 'سوهاج') {
+      setGov(savedAddress.gov);
+    }
+    if (filledFromSaved || (savedAddress?.addr && addr === savedAddress.addr)) {
+      setUsedSavedAddress(true);
+    }
+  }, [isCheckoutOpen, customer?.name, customer?.phone, savedAddress]);
 
   if (!isCheckoutOpen) return null;
 
@@ -74,7 +103,7 @@ export const CheckoutModal = () => {
   // WhatsApp link generator
   const getWhatsAppLink = (order) => {
     const itemsText = order.items
-      .map((i) => `• ${i.name} ${i.variant ? `(${i.variant})` : ''} [${i.weight}] × ${i.qty}`)
+      .map((i) => `• ${i.name} ${i.variant ? `(${i.variant})` : ''} ${i.roast ? `(تحميص ${i.roast})` : ''} [${i.weight}] × ${i.qty}`)
       .join('\n');
     const msg = `طلب جديد من موقع بن عبدالقادر:
 رقم الطلب: ${order.id}
@@ -165,7 +194,7 @@ ${itemsText}
               {cart.map((i) => (
                 <div key={i.key} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
                   <span>
-                    {i.name} {i.variant ? `(${i.variant})` : ''} - {i.weight} × {i.qty}
+                    {i.name} {i.variant ? `(${i.variant})` : ''} {i.roast ? `• تحميص ${i.roast}` : ''} - {i.weight} × {i.qty}
                   </span>
                   <strong>{i.price * i.qty} ج</strong>
                 </div>
@@ -186,6 +215,23 @@ ${itemsText}
                 <span>{cartTotal} ج.م</span>
               </div>
             </div>
+
+            {usedSavedAddress && (
+              <div
+                style={{
+                  background: 'rgba(22, 101, 52, 0.08)',
+                  color: '#166534',
+                  border: '1px solid rgba(22, 101, 52, 0.18)',
+                  padding: '8px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  marginBottom: '14px',
+                }}
+              >
+                تم تعبئة بيانات التوصيل المحفوظة من طلبك السابق (يمكنك تعديلها لو حابب).
+              </div>
+            )}
 
             <div className="form-group">
               <label htmlFor="fn">الاسم ثلاثي *</label>
