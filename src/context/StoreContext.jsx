@@ -5,7 +5,6 @@ import {
   ROAST_LEVELS,
   GRIND_TYPES,
   DEFAULT_GRIND,
-  DELIVERY_ZONES,
   FREE_SHIPPING_THRESHOLD,
   getEffectiveFreeShippingThreshold,
   IN_STORE_DRINKS,
@@ -67,6 +66,7 @@ export const StoreProvider = ({ children }) => {
   );
   const [shippingSettings, setShippingSettings] = useState(() => api.getShippingSettingsSync());
   const freeShippingThreshold = getEffectiveFreeShippingThreshold(shippingSettings);
+  const deliveryZones = shippingSettings.deliveryZones;
   const [isLoading, setIsLoading] = useState(true);
 
   // Customer Auth
@@ -756,16 +756,20 @@ export const StoreProvider = ({ children }) => {
   };
 
   const saveShippingSettings = async (settings) => {
-    const saved = await api.saveShippingSettings(settings);
+    const merged = {
+      ...shippingSettings,
+      ...settings,
+    };
+    const saved = await api.saveShippingSettings(merged);
     setShippingSettings(saved);
-    showToast('تم حفظ إعدادات التوصيل المجاني بنجاح');
+    showToast('تم حفظ إعدادات التوصيل بنجاح');
     return saved;
   };
 
   const resetShippingSettings = async () => {
     const defaults = await api.resetShippingSettings();
     setShippingSettings(defaults);
-    showToast(`تمت استعادة الحد الافتراضي للتوصيل المجاني (${FREE_SHIPPING_THRESHOLD} ج.م)`);
+    showToast(`تمت استعادة إعدادات التوصيل الافتراضية (${FREE_SHIPPING_THRESHOLD} ج.م)`);
     return defaults;
   };
 
@@ -861,7 +865,7 @@ export const StoreProvider = ({ children }) => {
     weights: WEIGHTS,
     roastLevels: ROAST_LEVELS,
     grindTypes: GRIND_TYPES,
-    deliveryZones: DELIVERY_ZONES,
+    deliveryZones,
     shippingSettings,
     freeShippingThreshold,
     inStoreDrinks,

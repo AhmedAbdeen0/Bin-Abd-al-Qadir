@@ -40,7 +40,7 @@ export const CheckoutModal = () => {
   const isPickup = gov.includes('استلام من الفرع');
   const hasFreeShipping = freeShippingThreshold !== null && freeShippingThreshold !== undefined;
   const qualifiesForFree = hasFreeShipping && cartTotal >= freeShippingThreshold;
-  const shippingFee = getDeliveryFee(gov, cartTotal, freeShippingThreshold);
+  const shippingFee = getDeliveryFee(gov, cartTotal, freeShippingThreshold, zones);
   const finalTotal = cartTotal + shippingFee;
   const remainingForFree = hasFreeShipping ? Math.max(0, freeShippingThreshold - cartTotal) : null;
   const hasCustomSavedGov = gov && !zones.some((z) => z.name === gov);

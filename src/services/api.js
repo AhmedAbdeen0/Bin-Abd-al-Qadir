@@ -46,37 +46,58 @@ export const DELIVERY_ZONES = [
   { name: 'استلام من الفرع (مجاناً)', fee: 0 },
 ];
 
+export const normalizeDeliveryZones = (rawZones) => {
+  if (!Array.isArray(rawZones) || rawZones.length === 0) {
+    return DELIVERY_ZONES.map((z) => ({ ...z }));
+  }
+  const seen = new Set();
+  const normalized = [];
+  for (const item of rawZones) {
+    const name = String(item?.name || '').trim();
+    const parsedFee = Number(item?.fee);
+    if (!name || seen.has(name) || !Number.isFinite(parsedFee) || parsedFee < 0) continue;
+    seen.add(name);
+    normalized.push({ name, fee: roundMoney(parsedFee) });
+  }
+  return normalized.length > 0 ? normalized : DELIVERY_ZONES.map((z) => ({ ...z }));
+};
+
 export const normalizeShippingSettings = (raw) => {
   const enabled = raw?.freeShippingEnabled !== false;
   const parsed = Number(raw?.freeShippingThreshold);
   const threshold = Number.isFinite(parsed) && parsed >= 0
-    ? Math.round(parsed * 100) / 100
+    ? roundMoney(parsed)
     : FREE_SHIPPING_THRESHOLD;
   return {
     freeShippingEnabled: enabled,
     freeShippingThreshold: threshold,
+    deliveryZones: normalizeDeliveryZones(raw?.deliveryZones),
   };
 };
 
 export const getEffectiveFreeShippingThreshold = (settings) =>
   settings?.freeShippingEnabled === false ? null : (settings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD);
 
-export const getDeliveryFee = (zoneName, subtotal = 0, thresholdOverride) => {
+export const getDeliveryFee = (zoneName, subtotal = 0, thresholdOverride, zonesOverride) => {
+  const stored = (thresholdOverride === undefined || zonesOverride === undefined)
+    ? normalizeShippingSettings(getStored(SHIPPING_SETTINGS_KEY, null))
+    : null;
   const threshold = thresholdOverride === undefined
-    ? getEffectiveFreeShippingThreshold(getStored(SHIPPING_SETTINGS_KEY, null) || {
-        freeShippingEnabled: true,
-        freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
-      })
+    ? getEffectiveFreeShippingThreshold(stored)
     : thresholdOverride;
+  const zones = Array.isArray(zonesOverride) && zonesOverride.length > 0
+    ? zonesOverride
+    : (stored?.deliveryZones || DELIVERY_ZONES);
   const qualifiesForFree = threshold !== null && subtotal >= threshold;
+  const defaultFee = zones.find((z) => z.fee > 0)?.fee ?? 25;
 
-  if (!zoneName) return qualifiesForFree ? 0 : 25;
-  const matched = DELIVERY_ZONES.find((z) => z.name === zoneName);
+  if (!zoneName) return qualifiesForFree ? 0 : defaultFee;
+  const matched = zones.find((z) => z.name === zoneName);
   if (matched) {
     if (matched.fee === 0) return 0;
     return qualifiesForFree ? 0 : matched.fee;
   }
-  return qualifiesForFree ? 0 : 25;
+  return qualifiesForFree ? 0 : defaultFee;
 };
 
 export const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100;
@@ -902,6 +923,7 @@ export const api = {
     const defaults = normalizeShippingSettings({
       freeShippingEnabled: true,
       freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+      deliveryZones: DELIVERY_ZONES,
     });
     setStored(SHIPPING_SETTINGS_KEY, defaults);
     return defaults;
