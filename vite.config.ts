@@ -51,7 +51,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/backend-media\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -102,6 +102,12 @@ export default defineConfig(() => {
           target: 'https://project-fawn-pi-40.vercel.app',
           changeOrigin: true,
           secure: true,
+        },
+        '/backend-media': {
+          target: 'http://binabdelkader.runasp.net',
+          changeOrigin: true,
+          secure: false,
+          rewrite: (p) => p.replace(/^\/backend-media/, ''),
         },
       },
     },

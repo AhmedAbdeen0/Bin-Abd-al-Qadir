@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
-import { formatMoney, formatOrderCode } from '../../services/api';
+import { formatMoney, formatOrderCode, getOrderTotals } from '../../services/api';
 import { LOGO } from '../../assets/logo';
 import { InvoiceModal } from '../InvoiceModal';
 import { Phone, MessageCircle, Check, X, Truck, Clock, Search, RefreshCw, Printer } from 'lucide-react';
@@ -230,9 +230,26 @@ export const OrdersTab = () => {
                       );
                     })}
                   </div>
-                  <div style={{ marginTop: '8px', fontWeight: 900, fontSize: '15px', color: 'var(--gold-primary)' }}>
-                    الإجمالي: <span dir="ltr">{formatMoney(order.total)}</span> ج.م
-                  </div>
+                  {(() => {
+                    const { subtotal, shippingFee, hasShippingInfo, total } = getOrderTotals(order);
+                    return (
+                      <div style={{ marginTop: '8px', borderTop: '1px solid var(--border-subtle)', paddingTop: '8px' }}>
+                        {hasShippingInfo && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '13px', color: 'var(--ink-secondary)', marginBottom: '4px' }}>
+                            <div>
+                              مجموع الأصناف: <strong dir="ltr">{formatMoney(subtotal)}</strong> ج.م
+                            </div>
+                            <div style={{ color: shippingFee === 0 ? '#166534' : undefined, fontWeight: shippingFee === 0 ? 700 : undefined }}>
+                              التوصيل: {shippingFee > 0 ? <><strong dir="ltr">{formatMoney(shippingFee)}</strong> ج.م</> : 'مجاني'}
+                            </div>
+                          </div>
+                        )}
+                        <div style={{ fontWeight: 900, fontSize: '15px', color: 'var(--gold-primary)' }}>
+                          الإجمالي: <span dir="ltr">{formatMoney(total)}</span> ج.م
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Communication & Print links */}

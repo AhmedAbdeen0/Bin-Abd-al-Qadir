@@ -795,8 +795,8 @@ export const StoreProvider = ({ children }) => {
         : '';
     const combinedNote = [
       orderPayload.note?.trim(),
-      prepSummary ? `التحضير: ${prepSummary}` : '',
       shippingSummary,
+      prepSummary ? `التحضير: ${prepSummary}` : '',
     ]
       .filter(Boolean)
       .join(' — ');
@@ -808,6 +808,7 @@ export const StoreProvider = ({ children }) => {
       items: cart,
       subtotal: cartTotal,
       shippingFee,
+      hasShippingInfo: Boolean(shippingSummary),
       total: cartTotal + shippingFee,
     });
 
@@ -831,7 +832,6 @@ export const StoreProvider = ({ children }) => {
     if (customer?.token) {
       api.clearBasket(customer.token).catch(() => {});
     }
-    setIsCheckoutOpen(false);
 
     // Trigger celebration confetti
     try {

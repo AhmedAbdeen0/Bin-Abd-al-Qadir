@@ -2880,6 +2880,22 @@ input:focus, select:focus, textarea:focus {
   margin-top: 2px;
 }
 
+.invoice-summary-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 10px;
+  font-size: 13px;
+  color: #5c4033;
+}
+
+.invoice-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .invoice-total-bar {
   display: flex;
   align-items: center;

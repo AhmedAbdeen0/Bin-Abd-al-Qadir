@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatMoney, formatOrderCode } from '../services/api';
+import { formatMoney, formatOrderCode, getOrderTotals } from '../services/api';
 import { LOGO } from '../assets/logo';
 import { InvoiceModal } from './InvoiceModal';
 import { X, PackageCheck, Clock, RotateCcw, RefreshCw, FileText } from 'lucide-react';
@@ -185,9 +185,22 @@ export const MyOrdersModal = () => {
 
                 {/* Total, Invoice & Reorder */}
                 <div className="order-card-footer" style={{ marginTop: '10px', flexWrap: 'wrap', gap: '8px' }}>
-                  <div style={{ fontSize: '15px', fontWeight: 800 }}>
-                    الإجمالي: <span style={{ color: 'var(--gold-primary)' }}><span dir="ltr">{formatMoney(order.total)}</span> ج.م</span>
-                  </div>
+                  {(() => {
+                    const { shippingFee, hasShippingInfo, total } = getOrderTotals(order);
+                    return (
+                      <div style={{ fontSize: '15px', fontWeight: 800 }}>
+                        الإجمالي:{' '}
+                        <span style={{ color: 'var(--gold-primary)' }}>
+                          <span dir="ltr">{formatMoney(total)}</span> ج.م
+                        </span>
+                        {hasShippingInfo && (
+                          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-muted)', marginRight: '6px' }}>
+                            ({shippingFee > 0 ? `شامل ${formatMoney(shippingFee)} ج.م توصيل` : 'توصيل مجاني'})
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <button
                       type="button"

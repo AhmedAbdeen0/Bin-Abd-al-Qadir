@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { useStore } from './context/StoreContext';
 import { Header } from './components/Header';
@@ -15,11 +15,14 @@ import { InquiryModal } from './components/InquiryModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { ToastContainer } from './components/ToastContainer';
-import { AdminPortal } from './components/admin/AdminPortal';
 import { ProductCard } from './components/ProductCard';
 import { ProductQuickViewModal } from './components/ProductQuickViewModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { Coffee, SearchX, X, RefreshCw, ArrowUpDown, Heart } from 'lucide-react';
+
+const AdminPortal = lazy(() =>
+  import('./components/admin/AdminPortal').then((mod) => ({ default: mod.AdminPortal }))
+);
 
 const getBasePrice = (p) => Number(p?.variants?.[0]?.price ?? p?.price) || 0;
 
@@ -30,6 +33,8 @@ export const App = () => {
     beans,
     favorites,
     isFavorite,
+    isAdmin,
+    isAdminOpen,
     isLoading,
     refreshCatalog,
     searchQuery,
@@ -354,8 +359,12 @@ export const App = () => {
       {/* Product Quick View Sheet */}
       <ProductQuickViewModal />
 
-      {/* Full Admin Management Portal */}
-      <AdminPortal />
+      {/* Full Admin Management Portal (lazy-loaded only for signed-in admins) */}
+      {isAdmin && isAdminOpen && (
+        <Suspense fallback={null}>
+          <AdminPortal />
+        </Suspense>
+      )}
 
       {/* Floating Feedback Toasts */}
       <ToastContainer />

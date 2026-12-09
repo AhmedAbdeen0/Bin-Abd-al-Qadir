@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { formatMoney, formatOrderCode } from '../services/api';
+import { formatMoney, formatOrderCode, getOrderTotals } from '../services/api';
 import { LOGO } from '../assets/logo';
 import { X, MessageCircle, Download, Copy, Printer } from 'lucide-react';
 
@@ -8,6 +8,7 @@ export const buildInvoiceText = (order) => {
   const code = order.displayId || formatOrderCode(order.id);
   const dateStr = new Date(order.t).toLocaleString('ar-EG');
   const address = [order.gov, order.addr].filter(Boolean).join(' - ') || 'غير محدد';
+  const { subtotal, shippingFee, hasShippingInfo, total } = getOrderTotals(order);
   const itemsLines = (order.items || [])
     .map((item) => {
       if (typeof item === 'string') return `• ${item}`;
@@ -36,7 +37,9 @@ export const buildInvoiceText = (order) => {
     '*الأصناف:*',
     itemsLines,
     '──────────────────',
-    `*الإجمالي المستحق (الدفع عند الاستلام): ${formatMoney(order.total)} ج.م*`,
+    hasShippingInfo ? `مجموع الأصناف: ${formatMoney(subtotal)} ج.م` : '',
+    hasShippingInfo ? `التوصيل: ${shippingFee > 0 ? `${formatMoney(shippingFee)} ج.م` : 'مجاني'}` : '',
+    `*الإجمالي المستحق (الدفع عند الاستلام): ${formatMoney(total)} ج.م*`,
     '',
     'شكراً لاختياركم بن عبدالقادر — سوهاج (01043494556)',
   ]
@@ -47,8 +50,9 @@ export const buildInvoiceText = (order) => {
 export const renderInvoicePngBlob = (order) =>
   new Promise((resolve) => {
     const items = order.items || [];
+    const { subtotal, shippingFee, hasShippingInfo, total } = getOrderTotals(order);
     const width = 720;
-    const baseHeight = 460 + Math.max(1, items.length) * 62 + (order.note ? 44 : 0);
+    const baseHeight = 460 + Math.max(1, items.length) * 62 + (order.note ? 44 : 0) + (hasShippingInfo ? 64 : 0);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = baseHeight;
@@ -163,6 +167,26 @@ export const renderInvoicePngBlob = (order) =>
       y += 24;
     });
 
+    if (hasShippingInfo) {
+      y += 6;
+      ctx.fillStyle = '#5c4033';
+      ctx.font = '600 17px Cairo, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('مجموع الأصناف:', width - 44, y + 18);
+      ctx.textAlign = 'left';
+      ctx.fillText(`${formatMoney(subtotal)} ج.م`, 44, y + 18);
+
+      y += 28;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = shippingFee === 0 ? '#166534' : '#5c4033';
+      ctx.fillText('التوصيل:', width - 44, y + 18);
+      ctx.textAlign = 'left';
+      ctx.fillText(shippingFee > 0 ? `${formatMoney(shippingFee)} ج.م` : 'مجاني', 44, y + 18);
+
+      ctx.textAlign = 'right';
+      y += 30;
+    }
+
     y += 10;
     ctx.fillStyle = '#fbf7f3';
     ctx.strokeStyle = '#db8b3a';
@@ -177,7 +201,7 @@ export const renderInvoicePngBlob = (order) =>
     ctx.textAlign = 'left';
     ctx.fillStyle = '#b46212';
     ctx.font = 'bold 22px Cairo, sans-serif';
-    ctx.fillText(`${formatMoney(order.total)} ج.م`, 48, y + 36);
+    ctx.fillText(`${formatMoney(total)} ج.م`, 48, y + 36);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#7a6354';
@@ -192,6 +216,7 @@ export const InvoiceModal = ({ order, onClose, showToast, showSendToCustomer = t
 
   const orderCode = order.displayId || formatOrderCode(order.id);
   const cleanPhone = String(order.phone || '').replace(/\D/g, '');
+  const { subtotal, shippingFee, hasShippingInfo, total } = getOrderTotals(order);
 
   const handleSavePng = async () => {
     const blob = await renderInvoicePngBlob(order);
@@ -298,9 +323,27 @@ export const InvoiceModal = ({ order, onClose, showToast, showSendToCustomer = t
             </tbody>
           </table>
 
+          {hasShippingInfo && (
+            <div className="invoice-summary-rows">
+              <div className="invoice-summary-row">
+                <span>مجموع الأصناف:</span>
+                <span dir="ltr">{formatMoney(subtotal)} ج.م</span>
+              </div>
+              <div
+                className="invoice-summary-row"
+                style={{ color: shippingFee === 0 ? '#166534' : undefined, fontWeight: shippingFee === 0 ? 700 : undefined }}
+              >
+                <span>التوصيل:</span>
+                <span>
+                  {shippingFee > 0 ? <><span dir="ltr">{formatMoney(shippingFee)}</span> ج.م</> : 'مجاني'}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="invoice-total-bar">
             <span>الإجمالي المستحق (الدفع عند الاستلام):</span>
-            <strong><span dir="ltr">{formatMoney(order.total)}</span> ج.م</strong>
+            <strong><span dir="ltr">{formatMoney(total)}</span> ج.م</strong>
           </div>
 
           <div className="invoice-footer-note">

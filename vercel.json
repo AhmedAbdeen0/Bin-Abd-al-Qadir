@@ -5,7 +5,11 @@
       "destination": "http://binabdelkader.runasp.net/api/:path*"
     },
     {
-      "source": "/((?!robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|workbox-.*\\.js|icon\\.svg|apple-touch-icon\\.png|pwa-.*\\.png|images/).*)",
+      "source": "/backend-media/:path*",
+      "destination": "http://binabdelkader.runasp.net/:path*"
+    },
+    {
+      "source": "/((?!robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|workbox-.*\\.js|icon\\.svg|apple-touch-icon\\.png|pwa-.*\\.png|images/|backend-media/).*)",
       "destination": "/index.html"
     }
   ]

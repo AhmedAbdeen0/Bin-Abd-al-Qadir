@@ -7,6 +7,17 @@
  */
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const BACKEND_HTTP_ORIGIN = 'http://binabdelkader.runasp.net';
+
+export const resolveBackendImageUrl = (url = '') => {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith(`${BACKEND_HTTP_ORIGIN}/`)) {
+    return `/backend-media/${clean.slice(BACKEND_HTTP_ORIGIN.length + 1)}`;
+  }
+  if (clean === BACKEND_HTTP_ORIGIN) return '';
+  return clean;
+};
 
 // وزن القهوة
 export const WEIGHTS = [
@@ -258,6 +269,101 @@ const weightNameToRatio = (weightName) => {
 
 const normalizeText = (v) => String(v || '').trim().toLowerCase();
 
+export const parseShippingFromNote = (note = '') => {
+  const text = String(note || '');
+  if (!text) return { hasShippingInfo: false, shippingFee: 0, zoneName: '' };
+  const matches = [...text.matchAll(/التوصيل(?:\s*\(([^:\n]+?)\))?\s*:\s*(?:(\d+(?:\.\d+)?)\s*ج\.م|مجاني)/g)];
+  if (matches.length === 0) return { hasShippingInfo: false, shippingFee: 0, zoneName: '' };
+  const last = matches[matches.length - 1];
+  const zoneName = String(last[1] || '').trim();
+  const fee = last[2] !== undefined ? roundMoney(Number(last[2])) : 0;
+  return { hasShippingInfo: true, shippingFee: fee, zoneName };
+};
+
+export const getOrderTotals = (order) => {
+  const total = roundMoney(Number(order?.total) || 0);
+  const rawFee = order?.shippingFee;
+  const hasExplicitFee = rawFee !== null && rawFee !== undefined && rawFee !== '';
+  const parsedFromNote = !hasExplicitFee ? parseShippingFromNote(order?.note) : null;
+  const hasShippingInfo =
+    Boolean(order?.hasShippingInfo) || hasExplicitFee || Boolean(parsedFromNote?.hasShippingInfo);
+  const shippingFee = hasExplicitFee
+    ? roundMoney(Number(rawFee) || 0)
+    : (parsedFromNote?.hasShippingInfo ? parsedFromNote.shippingFee : 0);
+
+  const itemsSum = roundMoney(
+    (order?.items || []).reduce((sum, item) => {
+      if (!item || typeof item === 'string') return sum;
+      const lineTotal = item.lineTotal ?? ((Number(item.price) || 0) * (Number(item.qty) || 1));
+      return sum + (Number(lineTotal) || 0);
+    }, 0)
+  );
+
+  const subtotal = order?.subtotal !== null && order?.subtotal !== undefined
+    ? roundMoney(Number(order.subtotal) || 0)
+    : (hasShippingInfo
+        ? (itemsSum > 0 && Math.abs(total - (itemsSum + shippingFee)) < 0.01
+            ? itemsSum
+            : Math.max(0, roundMoney(total - shippingFee)))
+        : total);
+
+  return {
+    subtotal,
+    shippingFee,
+    hasShippingInfo,
+    total,
+  };
+};
+
+const resolveDtoTotals = (o, mappedItems) => {
+  const rawTotal = roundMoney(o.total);
+  const explicitFee = o.shippingFee ?? o.deliveryFee ?? o.shippingPrice ?? o.deliveryPrice;
+  const hasExplicitFee = explicitFee !== null && explicitFee !== undefined && explicitFee !== '';
+  const parsedFromNote = parseShippingFromNote(o.productDescription);
+  const hasShippingInfo = hasExplicitFee || parsedFromNote.hasShippingInfo;
+  const shippingFee = hasExplicitFee
+    ? roundMoney(Number(explicitFee) || 0)
+    : (parsedFromNote.hasShippingInfo ? parsedFromNote.shippingFee : null);
+
+  if (!hasShippingInfo || !shippingFee) {
+    return {
+      subtotal: rawTotal,
+      shippingFee,
+      hasShippingInfo,
+      total: rawTotal,
+    };
+  }
+
+  const unitQtySum = roundMoney(
+    mappedItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1), 0)
+  );
+  const rawPriceSum = roundMoney(
+    mappedItems.reduce((sum, item) => sum + (Number(item.price) || 0), 0)
+  );
+  const matchesItemsSubtotal =
+    (unitQtySum > 0 && Math.abs(rawTotal - unitQtySum) < 0.01) ||
+    (rawPriceSum > 0 && Math.abs(rawTotal - rawPriceSum) < 0.01);
+  const alreadyIncludesShipping =
+    (unitQtySum > 0 && Math.abs(rawTotal - (unitQtySum + shippingFee)) < 0.01) ||
+    (rawPriceSum > 0 && Math.abs(rawTotal - (rawPriceSum + shippingFee)) < 0.01);
+
+  if (alreadyIncludesShipping && !matchesItemsSubtotal) {
+    return {
+      subtotal: roundMoney(rawTotal - shippingFee),
+      shippingFee,
+      hasShippingInfo: true,
+      total: rawTotal,
+    };
+  }
+
+  return {
+    subtotal: rawTotal,
+    shippingFee,
+    hasShippingInfo: true,
+    total: roundMoney(rawTotal + shippingFee),
+  };
+};
+
 const isPlaceholderCustomerName = (name) => {
   const n = normalizeText(name);
   return !n || n === 'order' || n === 'عميل';
@@ -438,6 +544,26 @@ const mapOrderDto = (o, idx = 0, products = []) => {
   const rawDate = o.orderDate || o.createdAt || o.createdDate || o.date;
   const parsedTs = rawDate ? Date.parse(rawDate) : NaN;
 
+  const mappedItems = (o.orderItemDtos || []).map((i) => {
+    const desc = String(i.productDescription || i.description || '');
+    const roastMatch = desc.match(/تحميص\s+(فاتح|وسط|غامق)/);
+    const grindMatch = desc.match(/طحن:\s*([^•|\n]+)/);
+    return {
+      productId: i.prouctId || i.productId || i.product?.id || '',
+      explicitProductName: String(i.product?.name || i.itemName || i.productTitle || i.title || '').trim(),
+      rawName: String(i.productName || '').trim(),
+      name: String(i.productName || '').trim(),
+      price: i.price,
+      qty: i.quantity,
+      variant: enumToVariant(i.coffeeVariant) || (i.coffeeVariant || ''),
+      roast: roastMatch ? roastMatch[1] : '',
+      grind: grindMatch ? grindMatch[1].trim() : '',
+      weight: enumToWeight(i.coffeeWeight).name,
+    };
+  });
+
+  const totals = resolveDtoTotals(o, mappedItems);
+
   const mapped = {
     id: o.id,
     displayId: `طلب #${idx + 1}`,
@@ -450,7 +576,10 @@ const mapOrderDto = (o, idx = 0, products = []) => {
     addr,
     gov,
     note: o.productDescription,
-    total: o.total,
+    subtotal: totals.subtotal,
+    shippingFee: totals.shippingFee,
+    hasShippingInfo: totals.hasShippingInfo,
+    total: totals.total,
     status:
       o.orderStatus === 'Pending' ? 'جديد'
       : o.orderStatus === 'PaymentRecevied' ? 'مقبول'
@@ -458,23 +587,7 @@ const mapOrderDto = (o, idx = 0, products = []) => {
       : ['Done', 'Delivered', 'Completed', 4, '4'].includes(o.orderStatus) ? 'تم التسليم'
       : o.orderStatus,
     rawStatus: o.orderStatus,
-    items: (o.orderItemDtos || []).map((i) => {
-      const desc = String(i.productDescription || i.description || '');
-      const roastMatch = desc.match(/تحميص\s+(فاتح|وسط|غامق)/);
-      const grindMatch = desc.match(/طحن:\s*([^•|\n]+)/);
-      return {
-        productId: i.prouctId || i.productId || i.product?.id || '',
-        explicitProductName: String(i.product?.name || i.itemName || i.productTitle || i.title || '').trim(),
-        rawName: String(i.productName || '').trim(),
-        name: String(i.productName || '').trim(),
-        price: i.price,
-        qty: i.quantity,
-        variant: enumToVariant(i.coffeeVariant) || (i.coffeeVariant || ''),
-        roast: roastMatch ? roastMatch[1] : '',
-        grind: grindMatch ? grindMatch[1].trim() : '',
-        weight: enumToWeight(i.coffeeWeight).name,
-      };
-    }),
+    items: mappedItems,
     t: !Number.isNaN(parsedTs) ? parsedTs : Date.now(),
   };
 
@@ -528,7 +641,7 @@ export const api = {
           variants,
           spicePrice: Number(p.spicedPrice) > 0 ? Number(p.spicedPrice) : 0,
           available:  p.isValid !== false,
-          img:        p.pictureUrl || '',
+          img:        resolveBackendImageUrl(p.pictureUrl),
         };
       });
     } catch {
