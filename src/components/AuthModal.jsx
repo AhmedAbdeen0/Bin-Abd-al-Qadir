@@ -1,6 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { X, Lock, Unlock, Phone, User as UserIcon, UserPlus, Mail, CheckCircle } from 'lucide-react';
+import {
+  X,
+  Lock,
+  Unlock,
+  Phone,
+  User as UserIcon,
+  UserPlus,
+  Mail,
+  CheckCircle,
+  KeyRound,
+  ArrowRight,
+} from 'lucide-react';
 import { PASSWORD_PATTERN, PASSWORD_HINT } from '../services/api';
 
 const lockToggleStyle = (shown) => ({
@@ -24,9 +35,10 @@ export const AuthModal = () => {
     authNotice,
     loginCustomer,
     registerCustomer,
+    forgotPassword,
   } = useStore();
 
-  const [mode, setMode] = useState(authDefaultMode || 'register'); // 'login' | 'register'
+  const [mode, setMode] = useState(authDefaultMode || 'register'); // 'login' | 'register' | 'forgot'
 
   // Login
   const [loginEmail, setLoginEmail] = useState('');
@@ -41,8 +53,22 @@ export const AuthModal = () => {
   const [showRegPw, setShowRegPw] = useState(false);
   const [registerSuccess, setRegisterSuccess] = useState(false);
 
+  // Forgot password
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSent, setForgotSent] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState('');
+
   const [error, setError] = useState('');
   const [isBusy, setIsBusy] = useState(false);
+
+  useEffect(() => {
+    if (isAuthOpen) {
+      setMode(authDefaultMode || 'register');
+      setError('');
+      setForgotSent(false);
+      setRegisterSuccess(false);
+    }
+  }, [isAuthOpen, authDefaultMode]);
 
   if (!isAuthOpen) return null;
 
@@ -50,6 +76,8 @@ export const AuthModal = () => {
     setMode(m);
     setError('');
     setRegisterSuccess(false);
+    setForgotSent(false);
+    setForgotMessage('');
     setShowLoginPw(false);
     setShowRegPw(false);
   };
@@ -104,12 +132,38 @@ export const AuthModal = () => {
     }
   };
 
+  /* ---- نسيت كلمة المرور ---- */
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    const email = forgotEmail.trim();
+    if (!email || !email.includes('@')) {
+      setError('اكتب البريد الإلكتروني المسجل بحسابك.');
+      return;
+    }
+    setIsBusy(true);
+    try {
+      const result = await forgotPassword(email);
+      setForgotMessage(result?.message || '');
+      setForgotSent(true);
+    } catch (err) {
+      setError(err.message || 'تعذر إرسال رابط استعادة كلمة المرور.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const modalTitle =
+    mode === 'forgot'
+      ? 'استعادة كلمة المرور'
+      : 'أهلاً بك في بن عبدالقادر';
+
   return (
     <>
       <div className="modal-overlay" onClick={() => setIsAuthOpen(false)} />
       <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '440px' }}>
         <div className="modal-header">
-          <h3>أهلاً بك في بن عبدالقادر</h3>
+          <h3>{modalTitle}</h3>
           <button className="drawer-close" onClick={() => setIsAuthOpen(false)} aria-label="إغلاق">
             <X size={20} />
           </button>
@@ -134,24 +188,26 @@ export const AuthModal = () => {
         )}
 
         {/* Tabs */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '18px' }}>
-          <button
-            type="button"
-            className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline'}`}
-            style={{ flex: 1, padding: '10px' }}
-            onClick={() => switchMode('login')}
-          >
-            تسجيل الدخول
-          </button>
-          <button
-            type="button"
-            className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline'}`}
-            style={{ flex: 1, padding: '10px' }}
-            onClick={() => switchMode('register')}
-          >
-            حساب جديد
-          </button>
-        </div>
+        {(mode === 'login' || mode === 'register') && (
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '18px' }}>
+            <button
+              type="button"
+              className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline'}`}
+              style={{ flex: 1, padding: '10px' }}
+              onClick={() => switchMode('login')}
+            >
+              تسجيل الدخول
+            </button>
+            <button
+              type="button"
+              className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline'}`}
+              style={{ flex: 1, padding: '10px' }}
+              onClick={() => switchMode('register')}
+            >
+              حساب جديد
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="form-error" style={{ marginBottom: '14px', textAlign: 'center' }}>
@@ -180,7 +236,25 @@ export const AuthModal = () => {
             </div>
 
             <div className="form-group">
-              <label htmlFor="lpw">كلمة السر</label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <label htmlFor="lpw" style={{ marginBottom: 0 }}>كلمة السر</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (loginEmail.trim()) setForgotEmail(loginEmail.trim());
+                    switchMode('forgot');
+                  }}
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: 'var(--gold-primary)',
+                    textDecoration: 'underline',
+                    textUnderlineOffset: '3px',
+                  }}
+                >
+                  نسيت كلمة المرور؟
+                </button>
+              </div>
               <div style={{ position: 'relative' }}>
                 <input
                   id="lpw"
@@ -213,6 +287,73 @@ export const AuthModal = () => {
               {isBusy ? 'جاري التحقق...' : 'دخول'}
             </button>
           </form>
+        )}
+
+        {/* ===== نسيت كلمة المرور ===== */}
+        {mode === 'forgot' && !forgotSent && (
+          <form onSubmit={handleForgotPassword}>
+            <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', marginBottom: '14px', lineHeight: 1.6 }}>
+              اكتب البريد الإلكتروني المسجل بحسابك وهنبعتلك عليه رابط أو كود لاستعادة كلمة المرور.
+            </p>
+            <div className="form-group">
+              <label htmlFor="fe">البريد الإلكتروني</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="fe"
+                  type="email"
+                  placeholder="example@email.com"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  style={{ paddingLeft: '38px' }}
+                  autoComplete="email"
+                  required
+                />
+                <Mail size={18} style={{ position: 'absolute', left: '12px', top: '13px', color: 'var(--ink-muted)' }} />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              style={{ width: '100%', marginTop: '10px', padding: '12px' }}
+              disabled={isBusy}
+            >
+              <KeyRound size={16} />
+              {isBusy ? 'جاري الإرسال...' : 'إرسال رابط الاستعادة'}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ width: '100%', marginTop: '8px', padding: '10px' }}
+              onClick={() => switchMode('login')}
+            >
+              <ArrowRight size={15} />
+              العودة لتسجيل الدخول
+            </button>
+          </form>
+        )}
+
+        {mode === 'forgot' && forgotSent && (
+          <div style={{ textAlign: 'center', padding: '14px 0' }}>
+            <CheckCircle size={46} style={{ color: '#16a34a', marginBottom: '12px', marginInline: 'auto' }} />
+            <h4 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '8px' }}>راجع بريدك الإلكتروني</h4>
+            <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', marginBottom: '16px', lineHeight: 1.6 }}>
+              {forgotMessage || (
+                <>
+                  تم إرسال تعليمات إعادة تعيين كلمة المرور إلى <strong>{forgotEmail}</strong>. افتح الرسالة واتبع الرابط الموجود بها.
+                </>
+              )}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%', padding: '11px' }}
+              onClick={() => switchMode('login')}
+            >
+              العودة لتسجيل الدخول
+            </button>
+          </div>
         )}
 
         {/* ===== إنشاء حساب جديد ===== */}

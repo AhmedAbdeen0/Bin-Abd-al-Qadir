@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { LOGO } from '../assets/logo';
 import { ShoppingBag, Search, Menu, Sun, Moon, User, ShieldCheck } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const Header = () => {
   const {
@@ -13,6 +14,7 @@ export const Header = () => {
     setSearchQuery,
     setIsMenuOpen,
     setIsAuthOpen,
+    setIsMyOrdersOpen,
     customer,
     theme,
     toggleTheme,
@@ -90,20 +92,22 @@ export const Header = () => {
               {cartCount > 0 && <span className="counter-badge">{cartCount}</span>}
             </button>
 
-            {/* User Profile / Auth */}
-            <button
-              className="btn btn-outline btn-sm"
-              style={{ display: 'none' }}
-              onClick={() => setIsAuthOpen(true)}
-            >
-              <User size={16} />
-              <span>{customer ? customer.name : 'دخول'}</span>
-            </button>
+            {/* User Profile / Auth (Tablet & Desktop) */}
+            {!isAdmin && (
+              <button
+                className="btn btn-outline btn-sm header-account-btn"
+                onClick={() => (customer ? setIsMyOrdersOpen(true) : setIsAuthOpen(true))}
+                title={customer ? `طلباتي (${customer.name})` : 'تسجيل الدخول أو حساب جديد'}
+              >
+                <User size={15} />
+                <span>{customer ? customer.name : 'دخول / حسابي'}</span>
+              </button>
+            )}
 
             {/* Admin Badge Shortcut */}
             {isAdmin && (
               <button
-                className="btn btn-sm btn-dark"
+                className="btn btn-sm btn-dark header-admin-btn"
                 onClick={() => setIsAdminOpen(true)}
                 title="لوحة الإدارة"
               >
@@ -111,6 +115,9 @@ export const Header = () => {
                 <span>الإدارة</span>
               </button>
             )}
+
+            {/* PWA Install Shortcut (Desktop/Android/iOS when available) */}
+            <PWAInstallButton variant="header" />
 
             {/* Menu Trigger */}
             <button

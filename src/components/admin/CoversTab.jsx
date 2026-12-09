@@ -9,6 +9,8 @@ export const CoversTab = () => {
   const [subtitle, setSubtitle] = useState('');
   const [image, setImage] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   const sortedCovers = [...covers].sort((a, b) => (a.order || 0) - (b.order || 0));
 
@@ -70,16 +72,20 @@ export const CoversTab = () => {
     const current = sortedCovers[index];
     const target = sortedCovers[targetIndex];
 
-    const currentOrder = current.order || index;
-    const targetOrder = target.order || targetIndex;
+    const currentOrder = current.order ?? index;
+    const targetOrder = target.order ?? targetIndex;
 
     await saveCover({ ...current, order: targetOrder });
     await saveCover({ ...target, order: currentOrder });
   };
 
-  const handleDelete = async (id, title) => {
-    if (window.confirm(`هل أنت متأكد من حذف صورة الغلاف "${title || 'المحددة'}"؟`)) {
+  const handleConfirmDelete = async (id) => {
+    setDeletingId(id);
+    try {
       await deleteCover(id);
+      setConfirmDeleteId(null);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -97,7 +103,7 @@ export const CoversTab = () => {
         <h3 style={{ fontSize: '16px', fontWeight: 800, marginBottom: '12px' }}>إضافة صورة غلاف جديدة</h3>
 
         <div className="form-group">
-          <label>العنوان الرئيسي للبナー</label>
+          <label>العنوان الرئيسي للبنر</label>
           <input
             type="text"
             placeholder="مثال: بن عبدالقادر ف الأصل حاضر"
@@ -148,22 +154,17 @@ export const CoversTab = () => {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {sortedCovers.map((cover, idx) => (
           <div key={cover.id} className="order-card" style={{ margin: '0' }}>
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
+            <div className="admin-cover-body">
               {cover.img && (
                 <img
                   src={cover.img}
                   alt=""
-                  style={{
-                    width: '120px',
-                    height: '70px',
-                    objectFit: 'cover',
-                    borderRadius: 'var(--radius-sm)',
-                  }}
+                  className="admin-cover-thumb"
                 />
               )}
 
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                   <strong style={{ fontSize: '16px' }}>{cover.title || 'بدون عنوان'}</strong>
                   <span className={`badge ${cover.active ? 'badge-accepted' : 'badge-rejected'}`}>
                     {cover.active ? 'مفعلة في الواجهة' : 'متوقفة'}
@@ -177,8 +178,9 @@ export const CoversTab = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', marginTop: '12px', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
+            <div className="admin-cover-actions">
               <button
+                type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => handleToggleActive(cover)}
               >
@@ -187,6 +189,7 @@ export const CoversTab = () => {
               </button>
 
               <button
+                type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => handleMove(idx, 'up')}
                 disabled={idx === 0}
@@ -196,6 +199,7 @@ export const CoversTab = () => {
               </button>
 
               <button
+                type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => handleMove(idx, 'down')}
                 disabled={idx === sortedCovers.length - 1}
@@ -204,14 +208,36 @@ export const CoversTab = () => {
                 <ArrowDown size={14} />
               </button>
 
-              <button
-                className="btn btn-danger btn-sm"
-                onClick={() => handleDelete(cover.id, cover.title)}
-                style={{ marginRight: 'auto' }}
-              >
-                <Trash2 size={14} />
-                حذف
-              </button>
+              {confirmDeleteId === cover.id ? (
+                <div className="admin-cover-del" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => handleConfirmDelete(cover.id)}
+                    disabled={deletingId === cover.id}
+                  >
+                    <Trash2 size={14} />
+                    {deletingId === cover.id ? 'جاري الحذف...' : 'تأكيد الحذف'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setConfirmDeleteId(null)}
+                    disabled={deletingId === cover.id}
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm admin-cover-del"
+                  onClick={() => setConfirmDeleteId(cover.id)}
+                >
+                  <Trash2 size={14} />
+                  حذف
+                </button>
+              )}
             </div>
           </div>
         ))}

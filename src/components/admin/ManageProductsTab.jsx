@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '../../context/StoreContext';
 import { LOGO } from '../../assets/logo';
 import { Edit2, Trash2, Search, X, Check, Upload } from 'lucide-react';
@@ -8,14 +9,18 @@ export const ManageProductsTab = () => {
 
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState('الكل');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   // Edit modal state
   const [editingProduct, setEditingProduct] = useState(null);
   const [editName, setEditName] = useState('');
   const [editCat, setEditCat] = useState('');
   const [editPrice, setEditPrice] = useState('');
+  const [editSpice, setEditSpice] = useState('');
   const [editBeans, setEditBeans] = useState([]);
   const [editImg, setEditImg] = useState('');
+  const [editAvailable, setEditAvailable] = useState(true);
 
   const allCategories = ['الكل', ...new Set(products.map((p) => p.cat).filter(Boolean))];
 
@@ -29,11 +34,12 @@ export const ManageProductsTab = () => {
     setEditingProduct(product);
     setEditName(product.name);
     setEditCat(product.cat);
-    // Find base price
     const basePrice = product.variants?.[0]?.price || product.price || 0;
     setEditPrice(basePrice);
+    setEditSpice(product.spicePrice > 0 ? product.spicePrice : '');
     setEditBeans(product.beans || []);
     setEditImg(product.img || '');
+    setEditAvailable(product.available !== false);
   };
 
   const closeEdit = () => {
@@ -67,25 +73,32 @@ export const ManageProductsTab = () => {
     if (!editingProduct) return;
 
     const numPrice = Number(editPrice);
+    const numSpice = Number(editSpice) > 0 ? Number(editSpice) : 0;
     const updated = {
       ...editingProduct,
       name: editName.trim(),
       cat: editCat.trim(),
       price: numPrice,
-      variants: editingProduct.variants?.length > 1
-        ? editingProduct.variants.map((v, i) => i === 0 ? { ...v, price: numPrice } : v)
+      spicePrice: numSpice,
+      variants: numSpice > 0
+        ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numPrice + numSpice }]
         : [{ name: '', price: numPrice }],
       beans: editBeans,
       img: editImg,
+      available: editAvailable,
     };
 
     await saveProduct(updated);
     closeEdit();
   };
 
-  const handleDelete = async (id, name) => {
-    if (window.confirm(`هل أنت متأكد من حذف المنتج "${name}"؟`)) {
+  const handleDelete = async (id) => {
+    setDeletingId(id);
+    try {
       await deleteProduct(id);
+      setConfirmDeleteId(null);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -114,7 +127,7 @@ export const ManageProductsTab = () => {
       </div>
 
       {/* Category Tabs */}
-      <div className="chips-container" style={{ marginBottom: '20px' }}>
+      <div className="chips-container chips-scroll-mobile" style={{ marginBottom: '20px' }}>
         {allCategories.map((cat) => (
           <button
             key={cat}
@@ -132,48 +145,40 @@ export const ManageProductsTab = () => {
           لا توجد منتجات مطابقة للبحث أو القسم المحدد.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '14px' }}>
+        <div className="admin-products-grid">
           {filteredProducts.map((p) => {
             const price = p.variants?.[0]?.price || p.price || 0;
             return (
-              <div
-                key={p.id}
-                className="order-card"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px',
-                  margin: '0',
-                }}
-              >
+              <div key={p.id} className="order-card admin-product-row-card">
                 <img
                   src={p.img || LOGO}
                   alt={p.name}
                   onError={(e) => {
                     if (e.currentTarget.src !== LOGO) e.currentTarget.src = LOGO;
                   }}
-                  style={{
-                    width: '64px',
-                    height: '64px',
-                    borderRadius: 'var(--radius-sm)',
-                    objectFit: 'cover',
-                    background: 'var(--bg-accent)',
-                  }}
+                  className="admin-product-thumb"
                 />
 
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: '11px', color: 'var(--gold-primary)', fontWeight: 700 }}>{p.cat}</div>
-                  <h4 style={{ fontSize: '15px', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div className="admin-product-info">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--gold-primary)', fontWeight: 700 }}>{p.cat}</span>
+                    {p.available === false && (
+                      <span className="badge badge-rejected" style={{ fontSize: '10px', padding: '1px 7px' }}>غير متوفر</span>
+                    )}
+                  </div>
+                  <h4 className="admin-product-title">
                     {p.name}
                   </h4>
-                  <div style={{ fontSize: '14px', fontWeight: 900, color: 'var(--ink-primary)' }}>
-                    {price} ج.م / كجم
+                  <div style={{ fontSize: '13.5px', fontWeight: 900, color: 'var(--ink-primary)' }}>
+                    {p.variants?.length > 1
+                      ? `ساده: ${price} ج • محوج: ${p.variants[1].price} ج`
+                      : `${price} ج.م / كجم`}
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="admin-product-actions">
                   <button
+                    type="button"
                     className="btn btn-outline btn-sm"
                     onClick={() => openEdit(p)}
                     title="تعديل المنتج"
@@ -181,14 +186,37 @@ export const ManageProductsTab = () => {
                     <Edit2 size={14} />
                     تعديل
                   </button>
-                  <button
-                    className="btn btn-danger btn-sm"
-                    onClick={() => handleDelete(p.id, p.name)}
-                    title="حذف المنتج"
-                  >
-                    <Trash2 size={14} />
-                    حذف
-                  </button>
+                  {confirmDeleteId === p.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleDelete(p.id)}
+                        disabled={deletingId === p.id}
+                      >
+                        <Trash2 size={14} />
+                        {deletingId === p.id ? 'جاري الحذف...' : 'تأكيد'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setConfirmDeleteId(null)}
+                        disabled={deletingId === p.id}
+                      >
+                        إلغاء
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => setConfirmDeleteId(p.id)}
+                      title="حذف المنتج"
+                    >
+                      <Trash2 size={14} />
+                      حذف
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -197,10 +225,10 @@ export const ManageProductsTab = () => {
       )}
 
       {/* Edit Modal */}
-      {editingProduct && (
-        <>
-          <div className="modal-overlay" onClick={closeEdit} />
-          <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '540px' }}>
+      {editingProduct && typeof document !== 'undefined' && createPortal(
+        <div className="invoice-portal-root">
+          <div className="modal-overlay invoice-modal-overlay" onClick={closeEdit} />
+          <div className="modal-sheet invoice-preview-modal" role="dialog" aria-modal="true" style={{ maxWidth: '540px' }}>
             <div className="modal-header">
               <h3>تعديل المنتج: {editingProduct.name}</h3>
               <button className="drawer-close" onClick={closeEdit}>
@@ -219,7 +247,7 @@ export const ManageProductsTab = () => {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="admin-form-grid">
                 <div className="form-group">
                   <label>الفئة</label>
                   <select value={editCat} onChange={(e) => setEditCat(e.target.value)}>
@@ -232,13 +260,24 @@ export const ManageProductsTab = () => {
                 </div>
 
                 <div className="form-group">
-                  <label>السعر للكيلو (ج.م)</label>
+                  <label>السعر للكيلو ساده (ج.م)</label>
                   <input
                     type="number"
                     min="1"
                     value={editPrice}
                     onChange={(e) => setEditPrice(e.target.value)}
                     required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>سعر التحويجة للكيلو (ج.م)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0 = بدون تحويج"
+                    value={editSpice}
+                    onChange={(e) => setEditSpice(e.target.value)}
                   />
                 </div>
               </div>
@@ -277,6 +316,17 @@ export const ManageProductsTab = () => {
                 )}
               </div>
 
+              <div className="form-group">
+                <label className="chip-label" style={{ width: 'fit-content' }}>
+                  <input
+                    type="checkbox"
+                    checked={editAvailable}
+                    onChange={(e) => setEditAvailable(e.target.checked)}
+                  />
+                  <span>المنتج متوفر للطلب في المتجر</span>
+                </label>
+              </div>
+
               <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
                 <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
                   <Check size={16} />
@@ -288,7 +338,8 @@ export const ManageProductsTab = () => {
               </div>
             </form>
           </div>
-        </>
+        </div>,
+        document.body
       )}
     </div>
   );

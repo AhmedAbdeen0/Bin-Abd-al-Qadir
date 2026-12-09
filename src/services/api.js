@@ -16,13 +16,55 @@ export const WEIGHTS = [
   { id: 'w4', name: 'كيلو',      ratio: 1.0,   grams: '1000 جم' },
 ];
 
-// مشروبات المحل (ثابتة لأنها غير مرتبطة بالباك إند)
+export const ROAST_LEVELS = ['فاتح', 'وسط', 'غامق'];
+
+export const GRIND_TYPES = [
+  'تركي ناعم',
+  'حبوب كاملة',
+  'إسبريسو',
+  'فلتر',
+  'فرنش برس',
+];
+
+export const DEFAULT_GRIND = 'تركي ناعم';
+
+export const FREE_SHIPPING_THRESHOLD = 500;
+
+export const DELIVERY_ZONES = [
+  { name: 'مدينة سوهاج', fee: 25 },
+  { name: 'أخميم', fee: 30 },
+  { name: 'المنشاة', fee: 35 },
+  { name: 'المراغة', fee: 40 },
+  { name: 'طهطا', fee: 45 },
+  { name: 'طما', fee: 50 },
+  { name: 'جرجا', fee: 50 },
+  { name: 'ساقلتة', fee: 45 },
+  { name: 'جهينة', fee: 50 },
+  { name: 'البلينا', fee: 55 },
+  { name: 'دار السلام', fee: 55 },
+  { name: 'استلام من الفرع (مجاناً)', fee: 0 },
+];
+
+export const getDeliveryFee = (zoneName, subtotal = 0) => {
+  if (!zoneName) return 25;
+  const matched = DELIVERY_ZONES.find((z) => z.name === zoneName);
+  if (matched) {
+    if (matched.fee === 0) return 0;
+    return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : matched.fee;
+  }
+  return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : 25;
+};
+
+export const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100;
+export const formatMoney = (val) => roundMoney(val).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+// مشروبات المحل (الأساسية قابلة للتعديل والإضافة والحذف من لوحة الأدمن)
 export const IN_STORE_DRINKS = [
-  { name: 'قهوة تركي',     price: 20 },
-  { name: 'قهوة فرنساوي',  price: 25 },
-  { name: 'إسبريسو سينجل', price: 25 },
-  { name: 'إسبريسو دبل',   price: 40 },
-  { name: 'كابتشينو',      price: 25 },
+  { name: 'قهوة تركي', price: 20 },
+  { name: 'قهوة فرنساوي بجميع أنواعها', price: 25 },
+  { name: 'إسبريسو (سينجل)', price: 25 },
+  { name: 'إسبريسو (دبل)', price: 40 },
+  { name: 'كابتشينو بجميع أنواعه', price: 25 },
 ];
 
 // ============================================================================
@@ -86,6 +128,19 @@ const fetchWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
   }
 };
 
+const fetchWithRetry = async (url, options = {}, timeoutMs = 8000, retries = 1) => {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetchWithTimeout(url, options, timeoutMs);
+    } catch {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    }
+  }
+  return null;
+};
+
 const isAdminRole = (role) => /admin/i.test(String(role || ''));
 
 const getAdminToken = () => {
@@ -125,6 +180,9 @@ const enumToVariant = (value) => {
 
 const arabicApiError = (text, fallback) => {
   if (/smtp/i.test(text || '')) return 'الحساب ما اكتملش لأن سيرفر البريد قطع الاتصال.';
+  if (/email.*(already|taken|exists|registered|used)|already exists/i.test(text || '')) {
+    return 'البريد الإلكتروني ده مسجل بالفعل، سجّل دخول أو استخدم نسيت كلمة المرور.';
+  }
   const clean = (text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   return clean || fallback;
 };
@@ -148,21 +206,201 @@ const DUMMY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQV
 
 const isUUID = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
-const mapOrderDto = (o, idx = 0) => {
+const weightNameToRatio = (weightName) => {
+  const found = WEIGHTS.find((w) => w.name === weightName);
+  return found ? found.ratio : 0.125;
+};
+
+const normalizeText = (v) => String(v || '').trim().toLowerCase();
+
+const isPlaceholderCustomerName = (name) => {
+  const n = normalizeText(name);
+  return !n || n === 'order' || n === 'عميل';
+};
+
+const extractEmailPrefix = (email) => {
+  const clean = String(email || '').trim();
+  return clean.includes('@') ? clean.split('@')[0].trim() : '';
+};
+
+export const enrichOrderWithProducts = (order, products = []) => {
+  if (!order || typeof order !== 'object') return order;
+
+  const productList = Array.isArray(products) ? products : [];
+  const byId = new Map(
+    productList
+      .filter((p) => p?.id)
+      .map((p) => [String(p.id).toLowerCase(), p])
+  );
+  const byName = new Map(
+    productList
+      .filter((p) => p?.name)
+      .map((p) => [normalizeText(p.name), p])
+  );
+
+  const hasExplicitField = Object.prototype.hasOwnProperty.call(order, '_explicitCustomerName');
+  const explicitCustomerName = hasExplicitField
+    ? (!isPlaceholderCustomerName(order._explicitCustomerName) ? String(order._explicitCustomerName).trim() : '')
+    : (!isPlaceholderCustomerName(order.name) ? String(order.name).trim() : '');
+  const emailPrefix = order._emailPrefix || extractEmailPrefix(order.email);
+  const detectedUsernames = [];
+
+  const resolvedItems = (order.items || []).map((item) => {
+    if (typeof item === 'string') return item;
+
+    const itemProdId = String(item.productId || item.prouctId || '').trim().toLowerCase();
+    const explicitItemName = String(item.explicitProductName || '').trim();
+    const rawItemName = String(item.rawName ?? item.name ?? '').trim();
+
+    let matchedProduct = itemProdId ? byId.get(itemProdId) : null;
+
+    if (!matchedProduct && explicitItemName) {
+      matchedProduct = byName.get(normalizeText(explicitItemName)) || null;
+    }
+
+    if (!matchedProduct && rawItemName) {
+      matchedProduct = byName.get(normalizeText(rawItemName)) || null;
+    }
+
+    let priceMatches = [];
+    if (!matchedProduct && productList.length > 0) {
+      const ratio = weightNameToRatio(item.weight);
+      const itemPrice = Number(item.price) || 0;
+      const itemQty = Number(item.qty) || 1;
+
+      priceMatches = productList.filter((p) => {
+        const variants = Array.isArray(p.variants) && p.variants.length > 0
+          ? p.variants
+          : [{ name: '', price: Number(p.price) || 0 }];
+        return variants.some((v) => {
+          const variantMatches = !item.variant || !v.name || v.name === item.variant;
+          if (!variantMatches) return false;
+          const basePrice = Number(v.price) || 0;
+          const expectedUnit = Math.round(basePrice * ratio);
+          return (
+            expectedUnit === itemPrice ||
+            Math.round(expectedUnit * itemQty) === itemPrice ||
+            Math.round(basePrice) === itemPrice
+          );
+        });
+      });
+
+      if (priceMatches.length === 1) {
+        matchedProduct = priceMatches[0];
+      }
+    }
+
+    const rawMatchesKnownProduct = !!(rawItemName && byName.has(normalizeText(rawItemName)));
+    const looksLikeUsernameHandle = /^[A-Za-z0-9._@+-]+$/.test(rawItemName);
+
+    const isSwappedUsername =
+      !!rawItemName &&
+      !rawMatchesKnownProduct &&
+      (
+        (matchedProduct && normalizeText(matchedProduct.name) !== normalizeText(rawItemName)) ||
+        priceMatches.length > 0 ||
+        (explicitCustomerName && normalizeText(rawItemName) === normalizeText(explicitCustomerName)) ||
+        (emailPrefix && normalizeText(rawItemName) === normalizeText(emailPrefix)) ||
+        (!explicitCustomerName && productList.length > 0 && looksLikeUsernameHandle)
+      );
+
+    if (isSwappedUsername) {
+      detectedUsernames.push(rawItemName);
+    }
+
+    let resolvedItemName;
+    if (matchedProduct) {
+      resolvedItemName = matchedProduct.name;
+    } else if (isSwappedUsername) {
+      resolvedItemName =
+        priceMatches.length > 1
+          ? priceMatches.map((p) => p.name).join(' / ')
+          : 'صنف قهوة بن عبدالقادر';
+    } else {
+      resolvedItemName = explicitItemName || rawItemName || 'صنف قهوة بن عبدالقادر';
+    }
+
+    const matchedVariant = matchedProduct?.variants?.find((v) => !item.variant || v.name === item.variant)
+      || matchedProduct?.variants?.[0];
+    const kiloPrice = Number(matchedVariant?.price ?? matchedProduct?.price ?? item.kiloPrice) || 0;
+    const ratio = weightNameToRatio(item.weight);
+    const qty = Number(item.qty) || 1;
+    const rawItemPrice = Number(item.price) || 0;
+    const expectedUnit = kiloPrice > 0 ? Math.round(kiloPrice * ratio) : 0;
+    const isRawLineTotal = qty > 1 && expectedUnit > 0 && rawItemPrice === expectedUnit * qty;
+    const unitPrice = isRawLineTotal ? expectedUnit : (rawItemPrice || expectedUnit);
+    const lineTotal = isRawLineTotal ? rawItemPrice : unitPrice * qty;
+
+    return {
+      ...item,
+      productId: matchedProduct?.id || item.productId || '',
+      name: resolvedItemName,
+      img: matchedProduct?.img || item.img || '',
+      category: matchedProduct?.cat || item.category || '',
+      beans: Array.isArray(matchedProduct?.beans) && matchedProduct.beans.length > 0
+        ? matchedProduct.beans
+        : (Array.isArray(item.beans) ? item.beans : []),
+      kiloPrice,
+      unitPrice,
+      lineTotal,
+    };
+  });
+
+  const resolvedCustomerName =
+    explicitCustomerName ||
+    detectedUsernames[0] ||
+    emailPrefix ||
+    'عميل';
+
+  return {
+    ...order,
+    name: resolvedCustomerName,
+    items: resolvedItems,
+  };
+};
+
+export const enrichOrdersWithProducts = (orders = [], products = []) =>
+  Array.isArray(orders) ? orders.map((o) => enrichOrderWithProducts(o, products)) : [];
+
+const mapOrderDto = (o, idx = 0, products = []) => {
   const fullAddr = String(o.address || '').trim();
   const sepIdx = fullAddr.indexOf(' - ');
   const gov = sepIdx >= 0 ? fullAddr.slice(0, sepIdx).trim() : fullAddr;
   const addr = sepIdx >= 0 ? fullAddr.slice(sepIdx + 3).trim() : '';
 
-  const rawName = String(o.name || '').trim();
-  const displayName = rawName && rawName.toLowerCase() !== 'order' ? rawName : 'عميل';
+  const explicitCustomerName = [
+    o.customerName,
+    o.disPlayName,
+    o.displayName,
+    o.fullName,
+    o.clientName,
+    o.userName,
+    o.username,
+    o.buyerName,
+    o.user?.displayName,
+    o.user?.disPlayName,
+    o.user?.fullName,
+    o.user?.name,
+    o.user?.userName,
+    o.name,
+  ]
+    .map((v) => String(v || '').trim())
+    .find((v) => !isPlaceholderCustomerName(v)) || '';
 
-  return {
+  const email = String(o.email || o.buyerEmail || o.user?.email || '').trim();
+  const emailPrefix = extractEmailPrefix(email);
+
+  const rawDate = o.orderDate || o.createdAt || o.createdDate || o.date;
+  const parsedTs = rawDate ? Date.parse(rawDate) : NaN;
+
+  const mapped = {
     id: o.id,
     displayId: `طلب #${idx + 1}`,
-    name: displayName,
+    name: explicitCustomerName || emailPrefix || 'عميل',
+    _explicitCustomerName: explicitCustomerName,
+    _emailPrefix: emailPrefix,
     phone: o.phoneNumber,
-    email: o.email || '',
+    email,
     acct: o.phoneNumber,
     addr,
     gov,
@@ -172,21 +410,30 @@ const mapOrderDto = (o, idx = 0) => {
       o.orderStatus === 'Pending' ? 'جديد'
       : o.orderStatus === 'PaymentRecevied' ? 'مقبول'
       : o.orderStatus === 'PaymentFailed' ? 'مرفوض'
+      : ['Done', 'Delivered', 'Completed', 4, '4'].includes(o.orderStatus) ? 'تم التسليم'
       : o.orderStatus,
     rawStatus: o.orderStatus,
-    items: (o.orderItemDtos || []).map((i) => ({
-      name: i.productName,
-      price: i.price,
-      qty: i.quantity,
-      variant: i.coffeeVariant === 'Plain' ? 'ساده' : i.coffeeVariant === 'Spiced' ? 'محوج' : i.coffeeVariant,
-      weight:
-        i.coffeeWeight === 'QUARTER_KILO' ? 'ربع كيلو'
-        : i.coffeeWeight === 'HALF_KILO' ? 'نصف كيلو'
-        : i.coffeeWeight === 'KILO' ? 'كيلو'
-        : 'ثمن كيلو',
-    })),
-    t: Date.now(),
+    items: (o.orderItemDtos || []).map((i) => {
+      const desc = String(i.productDescription || i.description || '');
+      const roastMatch = desc.match(/تحميص\s+(فاتح|وسط|غامق)/);
+      const grindMatch = desc.match(/طحن:\s*([^•|\n]+)/);
+      return {
+        productId: i.prouctId || i.productId || i.product?.id || '',
+        explicitProductName: String(i.product?.name || i.itemName || i.productTitle || i.title || '').trim(),
+        rawName: String(i.productName || '').trim(),
+        name: String(i.productName || '').trim(),
+        price: i.price,
+        qty: i.quantity,
+        variant: enumToVariant(i.coffeeVariant) || (i.coffeeVariant || ''),
+        roast: roastMatch ? roastMatch[1] : '',
+        grind: grindMatch ? grindMatch[1].trim() : '',
+        weight: enumToWeight(i.coffeeWeight).name,
+      };
+    }),
+    t: !Number.isNaN(parsedTs) ? parsedTs : Date.now(),
   };
+
+  return products.length > 0 ? enrichOrderWithProducts(mapped, products) : mapped;
 };
 
 // ============================================================================
@@ -201,17 +448,17 @@ export const api = {
   async getProducts() {
     try {
       const [prodRes, catRes, beanRes] = await Promise.all([
-        fetch(`${API_BASE}/api/Product`),
-        fetch(`${API_BASE}/api/Category`),
-        fetch(`${API_BASE}/api/Bean`),
+        fetchWithRetry(`${API_BASE}/api/Product`),
+        fetchWithRetry(`${API_BASE}/api/Category`),
+        fetchWithRetry(`${API_BASE}/api/Bean`),
       ]);
 
-      const backendProducts = prodRes.ok ? await prodRes.json() : [];
-      const categories     = catRes.ok  ? await catRes.json()  : [];
-      const beans          = beanRes.ok ? await beanRes.json() : [];
+      const backendProducts = prodRes?.ok ? await prodRes.json() : [];
+      const categories     = catRes?.ok  ? await catRes.json()  : [];
+      const beans          = beanRes?.ok ? await beanRes.json() : [];
 
-      const catMap  = Object.fromEntries(categories.map((c) => [c.id, c.name]));
-      const beanMap = Object.fromEntries(beans.map((b) => [b.id, b.name]));
+      const catMap  = Object.fromEntries((Array.isArray(categories) ? categories : []).map((c) => [c.id, c.name]));
+      const beanMap = Object.fromEntries((Array.isArray(beans) ? beans : []).map((b) => [b.id, b.name]));
 
       if (!Array.isArray(backendProducts)) return [];
 
@@ -219,7 +466,8 @@ export const api = {
         const catName  = catMap[p.categoryId] || p.category || 'عام';
         const variants = [];
         if (p.spicedPrice && p.spicedPrice > 0) {
-          const spiced = p.spicedPrice > p.price ? p.spicedPrice : p.price + p.spicedPrice;
+          // SpicedPrice from the backend is the add-on only, not the total with the kilo price
+          const spiced = p.price + p.spicedPrice;
           variants.push({ name: 'ساده',  price: p.price });
           variants.push({ name: 'محوج', price: spiced  });
         } else {
@@ -233,12 +481,12 @@ export const api = {
           beanTypeIds: Array.isArray(p.beans) ? p.beans.filter(isUUID) : [],
           beans:      Array.isArray(p.beans) ? p.beans.map((bId) => beanMap[bId] || (isUUID(bId) ? '' : bId)).filter(Boolean) : [],
           variants,
+          spicePrice: Number(p.spicedPrice) > 0 ? Number(p.spicedPrice) : 0,
           available:  p.isValid !== false,
           img:        p.pictureUrl || '',
         };
       });
-    } catch (err) {
-      console.error('فشل جلب المنتجات:', err);
+    } catch {
       return [];
     }
   },
@@ -252,11 +500,12 @@ export const api = {
       formData.append('Name', product.name);
 
       const basePrice   = product.variants?.[0]?.price || product.price || 0;
-      const spicedPrice = product.variants?.[1]?.price
-        ? product.variants[1].price - basePrice
-        : 0;
+      // Spice price is the add-on per kilo on its own (0 = no spiced option)
+      const spicedPrice = Number(product.spicePrice) > 0 ? Number(product.spicePrice) : 0;
       formData.append('Price', basePrice);
-      if (spicedPrice > 0) formData.append('SpicedPrice', spicedPrice);
+      // New products: only send SpicedPrice when there is one (as before).
+      // Editing: also send 0 so an existing spice price can be cleared.
+      if (spicedPrice > 0 || editing) formData.append('SpicedPrice', spicedPrice);
       formData.append('IsValid', String(product.available !== false));
 
       // Resolve CategoryId
@@ -351,15 +600,17 @@ export const api = {
   // 2. الطلبات — /api/Order
   // --------------------------------------------------------------------------
   async getOrders() {
+    if (!getAdminToken()) return [];
     try {
-      const res = await fetch(`${API_BASE}/api/Order`, { headers: withAdminAuth() });
-      if (!res.ok) return [];
+      const res = await fetchWithRetry(`${API_BASE}/api/Order`, { headers: withAdminAuth() });
+      if (!res) return null;
+      if (res.status === 401 || res.status === 403) return [];
+      if (!res.ok) return null;
       const orders = await res.json();
       if (!Array.isArray(orders)) return [];
-      return orders.map(mapOrderDto);
-    } catch (err) {
-      console.error('getOrders error:', err);
-      return [];
+      return orders.map((o, idx) => mapOrderDto(o, idx));
+    } catch {
+      return null;
     }
   },
 
@@ -367,21 +618,23 @@ export const api = {
     try {
       const user = getStored('bnabd_current_user', null);
       if (user?.token) {
-        const res = await fetch(`${API_BASE}/api/Order/UserOrders`, {
+        const res = await fetchWithRetry(`${API_BASE}/api/Order/UserOrders`, {
           headers: { Authorization: `Bearer ${user.token}` },
         });
+        if (!res) return null;
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list)) {
-            return list.map(mapOrderDto);
+            return list.map((o, idx) => mapOrderDto(o, idx));
           }
         }
       }
+      if (!getAdminToken()) return [];
       const all = await this.getOrders();
+      if (!Array.isArray(all)) return null;
       return all.filter((o) => o.phone === phone || o.acct === phone);
-    } catch (err) {
-      console.error('getCustomerOrders error:', err);
-      return [];
+    } catch {
+      return null;
     }
   },
 
@@ -432,9 +685,11 @@ export const api = {
 
   async updateOrderStatus(id, patch) {
     if (!isUUID(id)) return null;
+    // 1 = Pending, 2 = PaymentRecevied, 3 = PaymentFailed, 4 = Done
     let statusCode = 1;
-    if (patch.status === 'مقبول' || patch.status === 'تم التسليم') statusCode = 2;
+    if (patch.status === 'مقبول') statusCode = 2;
     else if (patch.status === 'مرفوض') statusCode = 3;
+    else if (patch.status === 'تم التسليم') statusCode = 4;
 
     const res = await fetch(`${API_BASE}/api/Order?id=${id}&orderStatus=${statusCode}`, {
       method: 'PATCH',
@@ -449,12 +704,11 @@ export const api = {
   // --------------------------------------------------------------------------
   async getBeans() {
     try {
-      const res = await fetch(`${API_BASE}/api/Bean`);
-      if (!res.ok) return [];
+      const res = await fetchWithRetry(`${API_BASE}/api/Bean`);
+      if (!res?.ok) return [];
       const beans = await res.json();
       return Array.isArray(beans) ? beans : [];
-    } catch (err) {
-      console.error('getBeans error:', err);
+    } catch {
       return [];
     }
   },
@@ -482,13 +736,12 @@ export const api = {
   // --------------------------------------------------------------------------
   async getCategories() {
     try {
-      const res = await fetch(`${API_BASE}/api/Category`);
-      if (!res.ok) return [];
+      const res = await fetchWithRetry(`${API_BASE}/api/Category`);
+      if (!res?.ok) return [];
       const list = await res.json();
       if (!Array.isArray(list)) return [];
       return list.map((c) => ({ id: c.id, name: c.name, title: c.name, desc: '' }));
-    } catch (err) {
-      console.error('getCategories error:', err);
+    } catch {
       return [];
     }
   },
@@ -519,7 +772,7 @@ export const api = {
 
   async saveCover(cover) {
     const covers = getStored('bnabd_covers', []);
-    const id  = cover.id || 'cov_' + Date.now().toString(36);
+    const id  = cover.id || `cov_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const idx = covers.findIndex((c) => c.id === id);
     const item = { id, active: true, order: covers.length, ...cover };
     if (idx >= 0) covers[idx] = { ...covers[idx], ...cover };
@@ -534,6 +787,77 @@ export const api = {
   },
 
   // --------------------------------------------------------------------------
+  // 5b. مشروبات المحل — localStorage مع قائمة افتراضية قابلة للتعديل من الأدمن
+  // --------------------------------------------------------------------------
+  async getInStoreDrinks() {
+    const fallback = IN_STORE_DRINKS.map((d, i) => ({
+      id: `drk_def_${i}`,
+      name: d.name,
+      price: d.price,
+    }));
+    const stored = getStored('bnabd_in_store_drinks', null);
+    if (!Array.isArray(stored)) {
+      setStored('bnabd_in_store_drinks', fallback);
+      setStored('bnabd_drinks_v2', true);
+      return fallback;
+    }
+    const migratedFlag = getStored('bnabd_drinks_v2', false);
+    if (!migratedFlag) {
+      const migrated = stored.map((d) => {
+        const matchIdx = /^drk_def_(\d+)$/.exec(String(d.id || ''));
+        if (matchIdx) {
+          const idx = Number(matchIdx[1]);
+          if (fallback[idx]) return fallback[idx];
+        }
+        return {
+          id: d.id || `drk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          name: String(d.name || '').trim(),
+          price: Number(d.price) || 0,
+        };
+      });
+      setStored('bnabd_in_store_drinks', migrated);
+      setStored('bnabd_drinks_v2', true);
+      return migrated;
+    }
+    return stored.map((d, i) => ({
+      id: d.id || `drk_${i}_${Date.now().toString(36)}`,
+      name: String(d.name || '').trim(),
+      price: Number(d.price) || 0,
+    }));
+  },
+
+  async saveInStoreDrink(drink) {
+    const list = await this.getInStoreDrinks();
+    const id = drink.id || `drk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const item = {
+      id,
+      name: String(drink.name || '').trim(),
+      price: roundMoney(drink.price),
+    };
+    const idx = list.findIndex((d) => d.id === id);
+    if (idx >= 0) list[idx] = item;
+    else list.push(item);
+    setStored('bnabd_in_store_drinks', list);
+    return item;
+  },
+
+  async deleteInStoreDrink(id) {
+    const list = await this.getInStoreDrinks();
+    setStored('bnabd_in_store_drinks', list.filter((d) => d.id !== id));
+    return { success: true };
+  },
+
+  async resetInStoreDrinks() {
+    const fallback = IN_STORE_DRINKS.map((d, i) => ({
+      id: `drk_def_${i}`,
+      name: d.name,
+      price: d.price,
+    }));
+    setStored('bnabd_in_store_drinks', fallback);
+    return fallback;
+  },
+
+  // --------------------------------------------------------------------------
   // 6. السلة — /api/Basket
   // --------------------------------------------------------------------------
   cartToBasket(items) {
@@ -543,7 +867,13 @@ export const api = {
         .map((item) => ({
           prouctId: item.productId,
           productName: item.name,
-          productDescription: item.variant || '',
+          productDescription: [
+            item.variant,
+            item.roast ? `تحميص ${item.roast}` : '',
+            item.grind ? `طحن: ${item.grind}` : '',
+          ]
+            .filter(Boolean)
+            .join(' • '),
           quantity: item.qty || 1,
           price: item.price,
           coffeeVariant: item.variant === 'محوج' ? 2 : 1,
@@ -558,12 +888,19 @@ export const api = {
       .map((item) => {
         const weight = enumToWeight(item.coffeeWeight);
         const variant = enumToVariant(item.coffeeVariant);
+        const desc = String(item.productDescription || '');
+        const roastMatch = desc.match(/تحميص\s+(فاتح|وسط|غامق)/);
+        const roast = roastMatch ? roastMatch[1] : 'وسط';
+        const grindMatch = desc.match(/طحن:\s*([^•|\n]+)/);
+        const grind = grindMatch ? grindMatch[1].trim() : DEFAULT_GRIND;
         const productId = item.prouctId;
         return {
-          key: `${productId}_${variant}_${weight.name}`,
+          key: `${productId}_${variant}_${weight.name}_${roast}_${grind}`,
           productId,
           name: item.productName || 'منتج',
           variant,
+          roast,
+          grind,
           weight: weight.name,
           weightRatio: weight.ratio,
           price: item.price,
@@ -650,10 +987,27 @@ export const api = {
       claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/mobilephone'] ||
       claims.phone_number ||
       '';
+    const claimName =
+      claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] ||
+      claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname'] ||
+      claims.unique_name ||
+      claims.name ||
+      claims.given_name ||
+      '';
+    const resolvedName = [
+      user.displayName,
+      user.disPlayName,
+      user.fullName,
+      user.name,
+      user.userName,
+      claimName,
+    ]
+      .map((v) => String(v || '').trim())
+      .find((v) => !isPlaceholderCustomerName(v));
     const session = {
       token: user.token,
       id: user.id,
-      name: user.name || 'عميل',
+      name: resolvedName || cleanEmail.split('@')[0] || 'عميل',
       email: cleanEmail,
       phone: claimPhone,
       role: user.role,
@@ -681,6 +1035,31 @@ export const api = {
     const text = await res.text().catch(() => '');
     if (!res.ok) throw new Error(arabicApiError(text, 'تعذر إنشاء الحساب.'));
     let message = 'تم إنشاء الحساب. راجع بريدك لتفعيله ثم سجّل الدخول.';
+    try {
+      const data = JSON.parse(text);
+      if (data?.message) message = data.message;
+    } catch {
+      if (text.trim()) message = text.trim();
+    }
+    return { message, email: cleanEmail };
+  },
+
+  async forgotPassword(email) {
+    const cleanEmail = (email || '').trim();
+    if (!EMAIL_PATTERN.test(cleanEmail)) throw new Error('اكتب بريد إلكتروني حقيقي.');
+
+    const res = await fetch(`${API_BASE}/api/Authentication/ForgotPassword`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+
+    const text = await res.text().catch(() => '');
+    if (!res.ok) {
+      throw new Error(arabicApiError(text, 'تعذر إرسال رابط استعادة كلمة المرور.'));
+    }
+
+    let message = 'إذا كان البريد الإلكتروني مسجلًا، فستصلك رسالة لإعادة تعيين كلمة المرور.';
     try {
       const data = JSON.parse(text);
       if (data?.message) message = data.message;

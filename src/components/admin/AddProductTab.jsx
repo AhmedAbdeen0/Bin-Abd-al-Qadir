@@ -17,6 +17,7 @@ export const AddProductTab = ({ onProductCreated }) => {
   const [category, setCategory] = useState(() => availableCategories[0] || '__new');
   const [customCat, setCustomCat] = useState('');
   const [price, setPrice] = useState('');
+  const [spicePrice, setSpicePrice] = useState('');
   const [selectedBeans, setSelectedBeans] = useState([]);
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
@@ -60,6 +61,7 @@ export const AddProductTab = ({ onProductCreated }) => {
     const trimmedName = name.trim();
     const finalCat = category === '__new' ? customCat.trim() : category;
     const numPrice = Number(price);
+    const numSpice = Number(spicePrice) > 0 ? Number(spicePrice) : 0;
 
     if (!trimmedName) {
       setError('يرجى إدخال اسم المنتج أو التوليفة');
@@ -73,14 +75,16 @@ export const AddProductTab = ({ onProductCreated }) => {
       setError('يرجى إدخال سعر صحيح للكيلو');
       return;
     }
-
     setIsSubmitting(true);
     try {
       await saveProduct({
         name: trimmedName,
         cat: finalCat,
         price: numPrice,
-        variants: [{ name: '', price: numPrice }],
+        spicePrice: numSpice,
+        variants: numSpice > 0
+          ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numPrice + numSpice }]
+          : [{ name: '', price: numPrice }],
         beans: selectedBeans,
         img: image,
         available: true,
@@ -89,6 +93,7 @@ export const AddProductTab = ({ onProductCreated }) => {
       setSuccessMsg(`تمت إضافة منتج "${trimmedName}" بنجاح!`);
       setName('');
       setPrice('');
+      setSpicePrice('');
       setSelectedBeans([]);
       setImage('');
       setCustomCat('');
@@ -143,7 +148,7 @@ export const AddProductTab = ({ onProductCreated }) => {
           />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div className="admin-form-grid">
           <div className="form-group">
             <label htmlFor="pcat">الفئة / القسم *</label>
             <select
@@ -161,7 +166,7 @@ export const AddProductTab = ({ onProductCreated }) => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="pprice">سعر الكيلو (ج.م) *</label>
+            <label htmlFor="pprice">سعر الكيلو ساده (ج.م) *</label>
             <input
               id="pprice"
               type="number"
@@ -170,6 +175,18 @@ export const AddProductTab = ({ onProductCreated }) => {
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="pspice">سعر التحويجة للكيلو (ج.م)</label>
+            <input
+              id="pspice"
+              type="number"
+              min="0"
+              placeholder="0 = بدون تحويج"
+              value={spicePrice}
+              onChange={(e) => setSpicePrice(e.target.value)}
             />
           </div>
         </div>

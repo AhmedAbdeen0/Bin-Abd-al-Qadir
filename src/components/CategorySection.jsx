@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { ProductCard } from './ProductCard';
 import { Coffee } from 'lucide-react';
 import { toCategoryId } from '../services/api';
@@ -38,11 +39,27 @@ export const CategorySection = ({ title, desc, products }) => {
       style={{ marginBottom: '36px' }}
     >
       <div className="category-header">
-        <h2 className="category-title">
+        <motion.h2
+          className="category-title"
+          initial={{ opacity: 0, x: 18 }}
+          whileInView={{ opacity: 1, x: 0 }}
+          viewport={{ once: true, amount: 0.4 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+        >
           <Coffee size={22} color="#db8b3a" />
-          {title}
-        </h2>
-        {desc && <p className="category-subtitle">{desc}</p>}
+          <span>{title}</span>
+        </motion.h2>
+        {desc && (
+          <motion.p
+            className="category-subtitle"
+            initial={{ opacity: 0, y: 8 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.4 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {desc}
+          </motion.p>
+        )}
       </div>
 
       <div className="product-grid">

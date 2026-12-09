@@ -1,23 +1,48 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
-import { X, Plus, Minus, Trash2, ShoppingBag, ArrowLeft } from 'lucide-react';
+import { formatMoney } from '../services/api';
+import { LOGO } from '../assets/logo';
+import { X, Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Truck } from 'lucide-react';
 
 export const CartDrawer = () => {
   const {
     cart,
+    products,
+    customer,
     isCartOpen,
     setIsCartOpen,
     updateCartQty,
     removeFromCart,
+    clearCart,
     cartTotal,
+    freeShippingThreshold,
     setIsCheckoutOpen,
+    setIsAuthOpen,
+    setAuthNotice,
+    setPendingCheckoutAfterAuth,
   } = useStore();
 
   if (!isCartOpen) return null;
 
+  const threshold = freeShippingThreshold || 500;
+  const remainingForFree = Math.max(0, threshold - cartTotal);
+  const progressPct = Math.min(100, Math.round((cartTotal / threshold) * 100));
+
   const handleCheckoutClick = () => {
     setIsCartOpen(false);
+    if (!customer) {
+      setPendingCheckoutAfterAuth(true);
+      setAuthNotice('سجّل دخول أو أنشئ حسابك لإتمام الطلب (سلتك محفوظة كما هي)');
+      setIsAuthOpen(true);
+      return;
+    }
     setIsCheckoutOpen(true);
+  };
+
+  const resolveThumb = (item) => {
+    if (item.img) return item.img;
+    const found = products.find((p) => p.id === item.productId);
+    return found?.img || LOGO;
   };
 
   return (
@@ -30,13 +55,26 @@ export const CartDrawer = () => {
             <ShoppingBag size={22} color="#db8b3a" />
             <span>سلتك ({cart.length})</span>
           </div>
-          <button
-            className="drawer-close"
-            onClick={() => setIsCartOpen(false)}
-            aria-label="إغلاق السلة"
-          >
-            <X size={20} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {cart.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={clearCart}
+                style={{ fontSize: '12px', padding: '5px 9px' }}
+              >
+                <Trash2 size={13} />
+                <span>تفريغ</span>
+              </button>
+            )}
+            <button
+              className="drawer-close"
+              onClick={() => setIsCartOpen(false)}
+              aria-label="إغلاق السلة"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {/* Cart Items List */}
@@ -65,16 +103,26 @@ export const CartDrawer = () => {
           ) : (
             cart.map((item) => (
               <div key={item.key} className="cart-item">
+                <img
+                  src={resolveThumb(item)}
+                  alt={item.name}
+                  className="cart-item-thumb"
+                  onError={(e) => {
+                    if (e.currentTarget.src !== LOGO) e.currentTarget.src = LOGO;
+                  }}
+                />
                 <div className="cart-item-info">
                   <h4 className="cart-item-title">{item.name}</h4>
                   <div className="cart-item-meta">
-                    {[item.variant, item.weight].filter(Boolean).join(' • ')}
+                    {[item.variant, item.roast ? `تحميص ${item.roast}` : '', item.grind || '', item.weight]
+                      .filter(Boolean)
+                      .join(' • ')}
                   </div>
                   <div className="cart-item-price">
-                    {item.price * item.qty} ج.م{' '}
+                    <span dir="ltr">{formatMoney(item.price * item.qty)}</span> ج.م{' '}
                     {item.qty > 1 && (
                       <small style={{ color: 'var(--ink-muted)', fontWeight: 500 }}>
-                        ({item.price} ج/قطعة)
+                        (<span dir="ltr">{formatMoney(item.price)}</span> ج/قطعة)
                       </small>
                     )}
                   </div>
@@ -103,7 +151,7 @@ export const CartDrawer = () => {
                 <button
                   onClick={() => removeFromCart(item.key)}
                   className="btn-icon"
-                  style={{ width: '32px', height: '32px', color: '#dc2626' }}
+                  style={{ width: '32px', height: '32px', color: '#dc2626', flexShrink: 0 }}
                   title="حذف من السلة"
                 >
                   <Trash2 size={16} />
@@ -116,9 +164,61 @@ export const CartDrawer = () => {
         {/* Footer & Checkout Trigger */}
         {cart.length > 0 && (
           <div style={{ marginTop: 'auto' }}>
+            {/* Free Shipping Progress */}
+            <div
+              style={{
+                background: remainingForFree === 0 ? 'var(--status-ok-bg)' : 'var(--bg-accent)',
+                border: `1px solid ${remainingForFree === 0 ? '#16a34a44' : 'var(--border-subtle)'}`,
+                borderRadius: 'var(--radius-sm)',
+                padding: '10px 12px',
+                marginBottom: '12px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  fontSize: '12.5px',
+                  fontWeight: 800,
+                  color: remainingForFree === 0 ? 'var(--status-ok-text)' : 'var(--ink-primary)',
+                  marginBottom: '7px',
+                }}
+              >
+                <Truck size={15} color={remainingForFree === 0 ? '#16a34a' : '#db8b3a'} />
+                <span>
+                  {remainingForFree === 0
+                    ? 'مبروك! طلبك مؤهل للتوصيل المجاني داخل سوهاج'
+                    : `باقي ${formatMoney(remainingForFree)} ج.م على التوصيل المجاني!`}
+                </span>
+              </div>
+              <div
+                style={{
+                  height: '6px',
+                  borderRadius: '99px',
+                  background: 'rgba(120, 80, 50, 0.14)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${progressPct}%`,
+                    height: '100%',
+                    borderRadius: '99px',
+                    background: remainingForFree === 0
+                      ? '#16a34a'
+                      : 'linear-gradient(90deg, #c97a2b, #f5b168)',
+                    transition: 'width 0.35s ease',
+                  }}
+                />
+              </div>
+            </div>
+
             <div className="cart-total-box">
               <span>الإجمالي:</span>
-              <span style={{ color: 'var(--gold-primary)' }}>{cartTotal} ج.م</span>
+              <span style={{ color: 'var(--gold-primary)' }}>
+                <span dir="ltr">{formatMoney(cartTotal)}</span> ج.م
+              </span>
             </div>
 
             <p style={{ fontSize: '12px', color: 'var(--ink-muted)', margin: '10px 0 14px' }}>

@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatOrderCode } from '../services/api';
-import { X, PackageCheck, Clock, MessageSquare, Truck } from 'lucide-react';
+import { formatMoney, formatOrderCode } from '../services/api';
+import { LOGO } from '../assets/logo';
+import { InvoiceModal } from './InvoiceModal';
+import { X, PackageCheck, Clock, RotateCcw, RefreshCw, FileText } from 'lucide-react';
 
 export const MyOrdersModal = () => {
   const {
@@ -9,9 +11,36 @@ export const MyOrdersModal = () => {
     setIsMyOrdersOpen,
     myOrders,
     customer,
+    reorderFromOrder,
+    loadCustomerOrders,
+    showToast,
   } = useStore();
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [invoiceOrder, setInvoiceOrder] = useState(null);
+  const loadOrdersRef = useRef(loadCustomerOrders);
+  loadOrdersRef.current = loadCustomerOrders;
+
+  useEffect(() => {
+    if (!isMyOrdersOpen || !customer?.token) return;
+    loadOrdersRef.current?.();
+    const timer = setInterval(() => {
+      loadOrdersRef.current?.();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [isMyOrdersOpen, customer?.token]);
+
   if (!isMyOrdersOpen) return null;
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await loadCustomerOrders();
+      showToast('تم تحديث حالة طلباتك');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const getStatusBadge = (status = 'جديد') => {
     switch (status) {
@@ -33,13 +62,30 @@ export const MyOrdersModal = () => {
       <div className="modal-overlay" onClick={() => setIsMyOrdersOpen(false)} />
       <div className="modal-sheet" role="dialog" aria-modal="true" style={{ maxWidth: '580px' }}>
         <div className="modal-header">
-          <h3>
-            <PackageCheck size={22} color="#db8b3a" style={{ marginLeft: '8px', verticalAlign: 'middle' }} />
-            طلباتي ({myOrders.length})
-          </h3>
-          <button className="drawer-close" onClick={() => setIsMyOrdersOpen(false)} aria-label="إغلاق">
-            <X size={20} />
-          </button>
+          <div>
+            <h3>
+              <PackageCheck size={22} color="#db8b3a" style={{ marginLeft: '8px', verticalAlign: 'middle' }} />
+              طلباتي ({myOrders.length})
+            </h3>
+            <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '2px' }}>
+              تحديث تلقائي كل 30 ثانية لمتابعة حالة طلبك
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              style={{ padding: '6px 10px', fontSize: '12px' }}
+            >
+              <RefreshCw size={13} />
+              <span>{isRefreshing ? 'جاري التحديث...' : 'تحديث'}</span>
+            </button>
+            <button className="drawer-close" onClick={() => setIsMyOrdersOpen(false)} aria-label="إغلاق">
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {myOrders.length === 0 ? (
@@ -86,19 +132,80 @@ export const MyOrdersModal = () => {
                 </div>
 
                 {/* Items */}
-                <div style={{ fontSize: '13px', lineHeight: '1.7', margin: '8px 0' }}>
-                  {order.items?.map((item, idx) => (
-                    <div key={idx} style={{ color: 'var(--ink-secondary)' }}>
-                      • {typeof item === 'string'
-                        ? item
-                        : `${item.name} ${item.variant ? `(${item.variant})` : ''} [${item.weight}] × ${item.qty}`}
-                    </div>
-                  ))}
+                <div className="order-items-box" style={{ margin: '8px 0' }}>
+                  <div className="order-items-list" style={{ marginTop: 0 }}>
+                    {order.items?.map((item, idx) => {
+                      if (typeof item === 'string') {
+                        return <div key={idx} style={{ color: 'var(--ink-secondary)' }}>• {item}</div>;
+                      }
+                      const specs = [
+                        item.variant,
+                        item.roast ? `تحميص ${item.roast}` : '',
+                        item.grind ? `طحن ${item.grind}` : '',
+                        item.weight,
+                        `الكمية: ${item.qty}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' • ');
+                      const itemTotal = item.lineTotal ?? ((Number(item.price) || 0) * (Number(item.qty) || 1));
+                      return (
+                        <div key={idx} className="order-item-detail-row">
+                          <img
+                            src={item.img || LOGO}
+                            alt={item.name}
+                            className="order-item-thumb"
+                            onError={(e) => {
+                              if (e.currentTarget.src !== LOGO) e.currentTarget.src = LOGO;
+                            }}
+                          />
+                          <div className="order-item-detail-body">
+                            <div className="order-item-detail-head">
+                              <span className="order-item-detail-title">{item.name}</span>
+                              {item.category && (
+                                <span className="order-item-detail-cat">{item.category}</span>
+                              )}
+                            </div>
+                            <div className="order-item-detail-meta">{specs}</div>
+                            {Array.isArray(item.beans) && item.beans.length > 0 && (
+                              <div className="order-item-detail-beans">
+                                المكونات: {item.beans.join('، ')}
+                              </div>
+                            )}
+                            {itemTotal > 0 && (
+                              <div className="order-item-detail-price">
+                                <span dir="ltr">{formatMoney(itemTotal)}</span> ج.م
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Total */}
-                <div style={{ fontSize: '15px', fontWeight: 800, marginTop: '6px' }}>
-                  الإجمالي: <span style={{ color: 'var(--gold-primary)' }}>{order.total} ج.م</span>
+                {/* Total, Invoice & Reorder */}
+                <div className="order-card-footer" style={{ marginTop: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ fontSize: '15px', fontWeight: 800 }}>
+                    الإجمالي: <span style={{ color: 'var(--gold-primary)' }}><span dir="ltr">{formatMoney(order.total)}</span> ج.م</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setInvoiceOrder(order)}
+                    >
+                      <FileText size={14} />
+                      <span>الفاتورة</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => reorderFromOrder(order)}
+                    >
+                      <RotateCcw size={14} />
+                      <span>إعادة الطلب</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* ETA or Rejection reason if present */}
@@ -141,6 +248,13 @@ export const MyOrdersModal = () => {
           </div>
         )}
       </div>
+
+      <InvoiceModal
+        order={invoiceOrder}
+        onClose={() => setInvoiceOrder(null)}
+        showToast={showToast}
+        showSendToCustomer={false}
+      />
     </>
   );
 };

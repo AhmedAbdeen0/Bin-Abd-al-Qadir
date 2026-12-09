@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
-import { X, CheckCircle2, MessageCircle, Phone, Truck } from 'lucide-react';
+import { getDeliveryFee } from '../services/api';
+import { X, CheckCircle2, MessageCircle, Truck } from 'lucide-react';
 
 export const CheckoutModal = () => {
   const {
@@ -8,18 +9,65 @@ export const CheckoutModal = () => {
     setIsCheckoutOpen,
     cart,
     cartTotal,
+    deliveryZones,
+    freeShippingThreshold,
     customer,
+    savedAddress,
     placeOrder,
   } = useStore();
 
-  const [name, setName] = useState(customer?.name || '');
-  const [phone, setPhone] = useState(customer?.phone || '');
-  const [gov, setGov] = useState('سوهاج');
-  const [addr, setAddr] = useState('');
+  const zones = Array.isArray(deliveryZones) && deliveryZones.length > 0
+    ? deliveryZones
+    : [{ name: 'مدينة سوهاج', fee: 25 }];
+  const defaultZoneName = zones[0].name;
+
+  const normalizeSavedGov = (savedGov) => {
+    if (!savedGov || savedGov === 'سوهاج') return defaultZoneName;
+    return savedGov;
+  };
+
+  const initialCustomerName = savedAddress?.name || (customer?.name && customer.name !== 'عميل' ? customer.name : '');
+  const [name, setName] = useState(initialCustomerName);
+  const [phone, setPhone] = useState(savedAddress?.phone || customer?.phone || '');
+  const [gov, setGov] = useState(() => normalizeSavedGov(savedAddress?.gov));
+  const [addr, setAddr] = useState(savedAddress?.addr || '');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [usedSavedAddress, setUsedSavedAddress] = useState(false);
+
+  const isPickup = gov.includes('استلام من الفرع');
+  const shippingFee = getDeliveryFee(gov, cartTotal);
+  const finalTotal = cartTotal + shippingFee;
+  const remainingForFree = Math.max(0, (freeShippingThreshold || 500) - cartTotal);
+  const hasCustomSavedGov = gov && !zones.some((z) => z.name === gov);
+
+  useEffect(() => {
+    if (!isCheckoutOpen) return;
+    let filledFromSaved = false;
+    if (!name) {
+      const nextName = savedAddress?.name || (customer?.name && customer.name !== 'عميل' ? customer.name : '');
+      if (nextName) setName(nextName);
+    }
+    if (!phone) {
+      const nextPhone = savedAddress?.phone || customer?.phone || '';
+      if (nextPhone) {
+        setPhone(nextPhone);
+        if (savedAddress?.phone) filledFromSaved = true;
+      }
+    }
+    if (!addr && savedAddress?.addr) {
+      setAddr(savedAddress.addr);
+      filledFromSaved = true;
+    }
+    if (savedAddress?.gov && gov === defaultZoneName) {
+      setGov(normalizeSavedGov(savedAddress.gov));
+    }
+    if (filledFromSaved || (savedAddress?.addr && addr === savedAddress.addr)) {
+      setUsedSavedAddress(true);
+    }
+  }, [isCheckoutOpen, customer?.name, customer?.phone, savedAddress]);
 
   if (!isCheckoutOpen) return null;
 
@@ -30,7 +78,7 @@ export const CheckoutModal = () => {
     const trimmedName = name.trim();
     const trimmedPhone = phone.trim();
     const trimmedGov = gov.trim();
-    const trimmedAddr = addr.trim();
+    const trimmedAddr = isPickup && !addr.trim() ? 'استلام من الفرع' : addr.trim();
 
     if (!trimmedName) {
       setError('يرجى كتابة الاسم بالكامل');
@@ -41,7 +89,7 @@ export const CheckoutModal = () => {
       return;
     }
     if (!trimmedGov) {
-      setError('يرجى إدخال المحافظة أو المركز');
+      setError('يرجى اختيار المركز أو طريقة الاستلام');
       return;
     }
     if (!trimmedAddr) {
@@ -57,6 +105,7 @@ export const CheckoutModal = () => {
         gov: trimmedGov,
         addr: trimmedAddr,
         note: note.trim(),
+        shippingFee,
       });
       setConfirmedOrder(order);
     } catch (err) {
@@ -74,8 +123,12 @@ export const CheckoutModal = () => {
   // WhatsApp link generator
   const getWhatsAppLink = (order) => {
     const itemsText = order.items
-      .map((i) => `• ${i.name} ${i.variant ? `(${i.variant})` : ''} [${i.weight}] × ${i.qty}`)
+      .map(
+        (i) =>
+          `• ${i.name} ${i.variant ? `(${i.variant})` : ''} ${i.roast ? `(تحميص ${i.roast})` : ''} ${i.grind ? `(طحن ${i.grind})` : ''} [${i.weight}] × ${i.qty}`
+      )
       .join('\n');
+    const orderShipping = Number(order.shippingFee) || 0;
     const msg = `طلب جديد من موقع بن عبدالقادر:
 رقم الطلب: ${order.id}
 الاسم: ${order.name}
@@ -85,6 +138,8 @@ ${order.note ? `ملاحظات: ${order.note}\n` : ''}
 الأصناف:
 ${itemsText}
 
+مجموع الأصناف: ${order.subtotal ?? order.total} ج.م
+التوصيل: ${orderShipping > 0 ? `${orderShipping} ج.م` : 'مجاني'}
 الإجمالي المطلوب: ${order.total} ج.م (الدفع عند الاستلام)`;
 
     return `https://wa.me/201043494556?text=${encodeURIComponent(msg)}`;
@@ -114,7 +169,9 @@ ${itemsText}
             <p style={{ fontSize: '15px', color: 'var(--ink-secondary)', marginBottom: '16px' }}>
               رقم طلبك هو: <strong style={{ color: 'var(--ink-primary)' }}>{confirmedOrder.id}</strong>
               <br />
-              الإجمالي: <strong>{confirmedOrder.total} ج.م</strong> (الدفع عند الاستلام).
+              الإجمالي: <strong>{confirmedOrder.total} ج.م</strong>{' '}
+              ({Number(confirmedOrder.shippingFee) > 0 ? `شامل ${confirmedOrder.shippingFee} ج.م توصيل • ` : 'توصيل مجاني • '}
+              الدفع عند الاستلام).
             </p>
 
             <div
@@ -163,11 +220,12 @@ ${itemsText}
             >
               <div style={{ fontWeight: 800, marginBottom: '6px' }}>ملخص الأصناف في السلة:</div>
               {cart.map((i) => (
-                <div key={i.key} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
+                <div key={i.key} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '3px' }}>
                   <span>
-                    {i.name} {i.variant ? `(${i.variant})` : ''} - {i.weight} × {i.qty}
+                    {i.name} {i.variant ? `(${i.variant})` : ''} {i.roast ? `• تحميص ${i.roast}` : ''}{' '}
+                    {i.grind ? `• ${i.grind}` : ''} - {i.weight} × {i.qty}
                   </span>
-                  <strong>{i.price * i.qty} ج</strong>
+                  <strong style={{ whiteSpace: 'nowrap' }}>{i.price * i.qty} ج</strong>
                 </div>
               ))}
               <div
@@ -177,15 +235,59 @@ ${itemsText}
                   paddingTop: '6px',
                   display: 'flex',
                   justifyContent: 'space-between',
+                  fontSize: '13px',
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                <span>مجموع الأصناف:</span>
+                <span>{cartTotal} ج.م</span>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '13px',
+                  color: shippingFee === 0 ? '#166534' : 'var(--ink-secondary)',
+                  fontWeight: shippingFee === 0 ? 700 : 500,
+                  marginTop: '3px',
+                }}
+              >
+                <span>التوصيل ({gov}):</span>
+                <span>{shippingFee === 0 ? 'مجاني' : `${shippingFee} ج.م`}</span>
+              </div>
+              <div
+                style={{
+                  borderTop: '1px solid var(--border-subtle)',
+                  marginTop: '6px',
+                  paddingTop: '6px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
                   fontWeight: 900,
                   fontSize: '15px',
                   color: 'var(--gold-primary)',
                 }}
               >
-                <span>الإجمالي:</span>
-                <span>{cartTotal} ج.م</span>
+                <span>الإجمالي المستحق:</span>
+                <span>{finalTotal} ج.م</span>
               </div>
             </div>
+
+            {usedSavedAddress && (
+              <div
+                style={{
+                  background: 'rgba(22, 101, 52, 0.08)',
+                  color: '#166534',
+                  border: '1px solid rgba(22, 101, 52, 0.18)',
+                  padding: '8px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  marginBottom: '14px',
+                }}
+              >
+                تم تعبئة بيانات التوصيل المحفوظة من طلبك السابق (يمكنك تعديلها لو حابب).
+              </div>
+            )}
 
             <div className="form-group">
               <label htmlFor="fn">الاسم ثلاثي *</label>
@@ -215,37 +317,50 @@ ${itemsText}
             </div>
 
             <div className="form-group">
-              <label htmlFor="fg">المحافظة / المركز *</label>
-              <input
+              <label htmlFor="fg">المركز / منطقة التوصيل *</label>
+              <select
                 id="fg"
-                type="text"
                 value={gov}
                 onChange={(e) => setGov(e.target.value)}
-                placeholder="سوهاج، طما، طهطا، أخميم، إلخ"
                 required
-              />
+              >
+                {hasCustomSavedGov && (
+                  <option value={gov}>{gov}</option>
+                )}
+                {zones.map((z) => (
+                  <option key={z.name} value={z.name}>
+                    {z.fee === 0
+                      ? z.name
+                      : cartTotal >= (freeShippingThreshold || 500)
+                        ? `${z.name} (توصيل مجاني)`
+                        : `${z.name} (+${z.fee} ج.م توصيل)`}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="form-group">
-              <label htmlFor="fa">العنوان بالتفصيل *</label>
-              <textarea
-                id="fa"
-                rows="2"
-                value={addr}
-                onChange={(e) => setAddr(e.target.value)}
-                placeholder="اسم الشارع، رقم العمارة أو علامة مميزة"
-                required
-              />
-            </div>
+            {!isPickup && (
+              <div className="form-group">
+                <label htmlFor="fa">العنوان بالتفصيل *</label>
+                <textarea
+                  id="fa"
+                  rows="2"
+                  value={addr}
+                  onChange={(e) => setAddr(e.target.value)}
+                  placeholder="اسم الشارع، رقم العمارة أو علامة مميزة"
+                  required
+                />
+              </div>
+            )}
 
             <div className="form-group">
-              <label htmlFor="fo">ملاحظات التحميص أو الطحن (اختياري)</label>
+              <label htmlFor="fo">ملاحظات التحميص أو الطلب (اختياري)</label>
               <input
                 id="fo"
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="مثال: حبوب غير مطحونة، طحن إسبريسو خشن، حبهان زيادة"
+                placeholder="مثال: حبهان زيادة، توصيل بعد الساعة 5"
               />
             </div>
 
@@ -255,12 +370,19 @@ ${itemsText}
                 alignItems: 'center',
                 gap: '8px',
                 fontSize: '13px',
-                color: 'var(--ink-secondary)',
+                color: remainingForFree === 0 || isPickup ? '#166534' : 'var(--ink-secondary)',
+                fontWeight: remainingForFree === 0 || isPickup ? 700 : 500,
                 margin: '12px 0 16px',
               }}
             >
-              <Truck size={18} color="#db8b3a" />
-              <span>الدفع عند الاستلام. مصاريف الشحن يتم تأكيدها تليفونياً.</span>
+              <Truck size={18} color="#db8b3a" style={{ flexShrink: 0 }} />
+              <span>
+                {isPickup
+                  ? 'الاستلام من الفرع مجاناً — الدفع عند الاستلام.'
+                  : remainingForFree === 0
+                    ? 'تهانينا! طلبك مؤهل للتوصيل المجاني داخل سوهاج والمراكز.'
+                    : `الدفع عند الاستلام • أضف ${remainingForFree} ج.م للحصول على توصيل مجاني (فوق ${freeShippingThreshold || 500} ج.م).`}
+              </span>
             </div>
 
             {error && <div className="form-error" style={{ marginBottom: '12px' }}>{error}</div>}
@@ -271,7 +393,7 @@ ${itemsText}
               style={{ width: '100%', padding: '13px', fontSize: '16px' }}
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'جاري إرسال الطلب...' : 'تأكيد وإرسال الطلب'}
+              {isSubmitting ? 'جاري إرسال الطلب...' : `تأكيد وإرسال الطلب (${finalTotal} ج.م)`}
             </button>
           </form>
         )}

@@ -5,7 +5,7 @@
       "destination": "http://binabdelkader.runasp.net/api/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|workbox-.*\\.js|icon\\.svg|apple-touch-icon\\.png|pwa-.*\\.png|images/).*)",
       "destination": "/index.html"
     }
   ]

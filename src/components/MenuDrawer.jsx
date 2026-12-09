@@ -13,6 +13,7 @@ import {
   HelpCircle,
   ExternalLink,
 } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const MenuDrawer = () => {
   const {
@@ -219,6 +220,8 @@ export const MenuDrawer = () => {
             <span>محادثة واتساب مباشرة</span>
             <ExternalLink size={14} style={{ marginRight: 'auto', opacity: 0.6 }} />
           </a>
+
+          <PWAInstallButton variant="menu" onActionDone={() => setIsMenuOpen(false)} />
 
           {/* Admin link (visible only to authenticated Admin accounts) */}
           {isAdmin && (

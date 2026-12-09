@@ -15,6 +15,10 @@ export const InquiryModal = () => {
 
   if (!isInquiryOpen) return null;
 
+  const waLink = `https://wa.me/201043494556?text=${encodeURIComponent(
+    `استفسار من موقع بن عبدالقادر:\nالاسم: ${name.trim() || 'عميل'}\nالموبايل: ${phone.trim() || ''}\nالرسالة: ${msg.trim()}`
+  )}`;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -32,9 +36,9 @@ export const InquiryModal = () => {
     try {
       await api.sendInquiry({ name: trimmedName, phone: trimmedPhone, msg: trimmedMsg });
       setIsSent(true);
-      showToast('تم إرسال رسالتك بنجاح!');
+      showToast('تم تجهيز رسالتك لإرسالها عبر واتساب');
     } catch {
-      setError('تعذر إرسال الرسالة، يمكنك إرسالها مباشرة عبر واتساب.');
+      setError('تعذر تجهيز الرسالة، يمكنك إرسالها مباشرة عبر واتساب.');
     } finally {
       setIsSending(false);
     }
@@ -44,10 +48,6 @@ export const InquiryModal = () => {
     setIsInquiryOpen(false);
     setIsSent(false);
   };
-
-  const waLink = `https://wa.me/201043494556?text=${encodeURIComponent(
-    `استفسار من موقع بن عبدالقادر:\nالاسم: ${name || 'عميل'}\nالموبايل: ${phone || ''}\nالرسالة: ${msg}`
-  )}`;
 
   return (
     <>
@@ -64,14 +64,26 @@ export const InquiryModal = () => {
           <div style={{ textAlign: 'center', padding: '20px 0' }}>
             <CheckCircle2 size={50} color="#166534" style={{ margin: '0 auto 12px' }} />
             <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--gold-primary)', marginBottom: '8px' }}>
-              وصلتنا رسالتك بنجاح!
+              رسالتك جاهزة للإرسال!
             </h4>
-            <p style={{ fontSize: '14px', color: 'var(--ink-secondary)', marginBottom: '18px' }}>
-              سيقوم فريق بن عبدالقادر بالرد عليك في أقرب وقت.
+            <p style={{ fontSize: '14px', color: 'var(--ink-secondary)', marginBottom: '18px', lineHeight: 1.6 }}>
+              اضغط الزر بالأسفل لإرسال استفسارك مباشرة إلى فريق بن عبدالقادر على واتساب والرد عليك فوراً.
             </p>
-            <button className="btn btn-outline" onClick={handleClose} style={{ width: '100%' }}>
-              إغلاق
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <a
+                href={waLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary"
+                style={{ width: '100%', textDecoration: 'none' }}
+              >
+                <MessageCircle size={16} />
+                إرسال الاستفسار الآن عبر واتساب
+              </a>
+              <button className="btn btn-outline" onClick={handleClose} style={{ width: '100%' }}>
+                إغلاق
+              </button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit}>
@@ -122,7 +134,7 @@ export const InquiryModal = () => {
                 disabled={isSending}
               >
                 <Send size={16} />
-                {isSending ? 'جاري الإرسال...' : 'إرسال الرسالة'}
+                {isSending ? 'جاري التجهيز...' : 'متابعة وإرسال عبر واتساب'}
               </button>
 
               <a
@@ -133,7 +145,7 @@ export const InquiryModal = () => {
                 style={{ width: '100%', textDecoration: 'none' }}
               >
                 <MessageCircle size={16} color="#166534" />
-                أو تحدث معنا مباشرة عبر واتساب
+                فتح محادثة واتساب مباشرة
               </a>
             </div>
           </form>

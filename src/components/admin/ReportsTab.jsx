@@ -1,8 +1,18 @@
 import React, { useState, useMemo } from 'react';
 import { useStore } from '../../context/StoreContext';
-import { Calendar, TrendingUp, Award, DollarSign, ShoppingBag } from 'lucide-react';
+import { formatOrderCode } from '../../services/api';
+import { Download, FileText } from 'lucide-react';
+import { exportReportPdf } from '../../utils/reportPdf';
 
-const toYMD = (d) => d.toISOString().split('T')[0];
+const toYMD = (d) => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100;
+const formatMoney = (val) => roundMoney(val).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 export const ReportsTab = () => {
   const { orders } = useStore();
@@ -16,6 +26,7 @@ export const ReportsTab = () => {
 
   const [toDate, setToDate] = useState(() => toYMD(new Date()));
   const [statusFilter, setStatusFilter] = useState('accepted'); // 'accepted' | 'delivered' | 'all'
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   // Presets handler
   const setPreset = (preset) => {
@@ -53,7 +64,7 @@ export const ReportsTab = () => {
       return o.t >= startTs && o.t <= endTs && isStatusMatch(o.status || 'جديد');
     });
 
-    const totalRevenue = filtered.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const totalRevenue = roundMoney(filtered.reduce((sum, o) => sum + (Number(o.total) || 0), 0));
     const orderCount = filtered.length;
     const avgOrder = orderCount > 0 ? Math.round(totalRevenue / orderCount) : 0;
 
@@ -68,13 +79,13 @@ export const ReportsTab = () => {
         dailyMap[dayKey] = { count: 0, revenue: 0 };
       }
       dailyMap[dayKey].count += 1;
-      dailyMap[dayKey].revenue += Number(o.total) || 0;
+      dailyMap[dayKey].revenue = roundMoney(dailyMap[dayKey].revenue + (Number(o.total) || 0));
 
       // Extract products
       (o.items || []).forEach((item) => {
         let name = '';
         let qty = 1;
-        let price = 0;
+        let lineRevenue = 0;
 
         if (typeof item === 'string') {
           name = item.replace(/\s*×.*$/, '');
@@ -83,14 +94,15 @@ export const ReportsTab = () => {
         } else {
           name = `${item.name}${item.variant ? ` (${item.variant})` : ''}`;
           qty = Number(item.qty) || 1;
-          price = Number(item.price) || 0;
+          const unitPrice = Number(item.unitPrice ?? item.price) || 0;
+          lineRevenue = Number(item.lineTotal) > 0 ? Number(item.lineTotal) : qty * unitPrice;
         }
 
         if (!productMap[name]) {
           productMap[name] = { qty: 0, revenue: 0 };
         }
         productMap[name].qty += qty;
-        productMap[name].revenue += qty * price;
+        productMap[name].revenue = roundMoney(productMap[name].revenue + lineRevenue);
       });
     });
 
@@ -118,15 +130,92 @@ export const ReportsTab = () => {
     };
   }, [orders, fromDate, toDate, statusFilter]);
 
+  const handleExportCsv = () => {
+    const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = ['رقم الطلب', 'التاريخ', 'العميل', 'الموبايل', 'العنوان', 'الحالة', 'الإجمالي (ج.م)', 'الأصناف', 'ملاحظات'];
+    const rows = reportData.orders.map((o) => {
+      const itemsSummary = (o.items || [])
+        .map((it) =>
+          typeof it === 'string'
+            ? it
+            : `${it.name}${it.variant ? ` (${it.variant})` : ''} [${it.weight || ''}] × ${it.qty || 1}`
+        )
+        .join(' | ');
+      return [
+        o.displayId || formatOrderCode(o.id),
+        new Date(o.t).toLocaleString('ar-EG'),
+        o.name,
+        o.phone,
+        [o.gov, o.addr].filter(Boolean).join(' - '),
+        o.status || 'جديد',
+        o.total,
+        itemsSummary,
+        o.note || '',
+      ]
+        .map(escapeCell)
+        .join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ben-abdelqader-orders-${fromDate}-to-${toDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPdf = async () => {
+    if (reportData.orders.length === 0 || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await exportReportPdf({
+        reportData,
+        fromDate,
+        toDate,
+        statusFilter,
+        formatMoney,
+        formatOrderCode,
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   return (
     <div>
-      <h2 style={{ fontSize: '22px', fontWeight: 900, marginBottom: '16px' }}>
-        التقارير والمؤشرات المالية
-      </h2>
+      <div className="admin-section-row" style={{ marginTop: 0, marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
+        <h2 style={{ fontSize: '22px', fontWeight: 900 }}>
+          التقارير والمؤشرات المالية
+        </h2>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleExportPdf}
+            disabled={reportData.orders.length === 0 || isExportingPdf}
+          >
+            <FileText size={15} />
+            <span>{isExportingPdf ? 'جاري تجهيز PDF...' : 'تصدير PDF'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={handleExportCsv}
+            disabled={reportData.orders.length === 0}
+          >
+            <Download size={15} />
+            <span>تصدير Excel (CSV)</span>
+          </button>
+        </div>
+      </div>
 
       {/* Filter Control Card */}
       <div className="order-card" style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+        <div className="admin-reports-filters">
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>
               من تاريخ:
@@ -165,40 +254,48 @@ export const ReportsTab = () => {
         </div>
 
         {/* Quick Date Presets */}
-        <div className="chips-container" style={{ marginTop: '14px' }}>
-          <button className="cat-nav-btn btn-sm" onClick={() => setPreset('today')}>اليوم</button>
-          <button className="cat-nav-btn btn-sm" onClick={() => setPreset('7days')}>آخر 7 أيام</button>
-          <button className="cat-nav-btn btn-sm" onClick={() => setPreset('30days')}>آخر 30 يوم</button>
-          <button className="cat-nav-btn btn-sm" onClick={() => setPreset('thisMonth')}>هذا الشهر</button>
+        <div className="chips-container chips-scroll-mobile" style={{ marginTop: '14px' }}>
+          <button type="button" className="cat-nav-btn btn-sm" onClick={() => setPreset('today')}>اليوم</button>
+          <button type="button" className="cat-nav-btn btn-sm" onClick={() => setPreset('7days')}>آخر 7 أيام</button>
+          <button type="button" className="cat-nav-btn btn-sm" onClick={() => setPreset('30days')}>آخر 30 يوم</button>
+          <button type="button" className="cat-nav-btn btn-sm" onClick={() => setPreset('thisMonth')}>هذا الشهر</button>
         </div>
       </div>
 
       {/* KPI Cards */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-value">{reportData.totalRevenue} <small style={{ fontSize: '15px' }}>ج</small></div>
+          <div className="kpi-value">
+            <span dir="ltr">{formatMoney(reportData.totalRevenue)}</span>
+            <small style={{ fontSize: '14px', fontWeight: 800 }}>ج.م</small>
+          </div>
           <div className="kpi-label">إجمالي الإيرادات في الفترة</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-value">{reportData.orderCount}</div>
+          <div className="kpi-value">
+            <span dir="ltr">{reportData.orderCount.toLocaleString('en-US')}</span>
+          </div>
           <div className="kpi-label">عدد الطلبات المكتملة</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-value">{reportData.avgOrder} <small style={{ fontSize: '15px' }}>ج</small></div>
+          <div className="kpi-value">
+            <span dir="ltr">{formatMoney(reportData.avgOrder)}</span>
+            <small style={{ fontSize: '14px', fontWeight: 800 }}>ج.م</small>
+          </div>
           <div className="kpi-label">متوسط قيمة الطلب</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-value" style={{ fontSize: '17px', color: 'var(--ink-primary)' }}>
+          <div className="kpi-value" style={{ fontSize: '16px', color: 'var(--ink-primary)', wordBreak: 'break-word' }}>
             {reportData.productList[0]?.name || '-'}
           </div>
           <div className="kpi-label">التوليفة الأكثر طلباً</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-value" style={{ fontSize: '17px', color: 'var(--ink-primary)' }}>
+          <div className="kpi-value" style={{ fontSize: '16px', color: 'var(--ink-primary)' }}>
             {reportData.peakDay ? new Date(reportData.peakDay + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'numeric' }) : '-'}
           </div>
           <div className="kpi-label">اليوم الأعلى مبيعاً</div>
@@ -216,14 +313,14 @@ export const ReportsTab = () => {
             لا توجد مبيعات مسجلة في هذا النطاق الزمني.
           </p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '14px' }}>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
               <thead>
-                <tr style={{ borderBottom: '2px solid var(--border-subtle)', color: 'var(--ink-muted)' }}>
-                  <th style={{ padding: '8px' }}>التاريخ</th>
-                  <th style={{ padding: '8px' }}>الطلبات</th>
-                  <th style={{ padding: '8px' }}>المبيعات</th>
-                  <th style={{ padding: '8px', minWidth: '120px' }}>النسبة</th>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الطلبات</th>
+                  <th>المبيعات</th>
+                  <th style={{ minWidth: '100px' }}>النسبة</th>
                 </tr>
               </thead>
               <tbody>
@@ -237,13 +334,13 @@ export const ReportsTab = () => {
                   });
 
                   return (
-                    <tr key={day} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                      <td style={{ padding: '10px 8px', fontWeight: 700 }}>{formattedDate}</td>
-                      <td style={{ padding: '10px 8px' }}>{item.count} طلب</td>
-                      <td style={{ padding: '10px 8px', fontWeight: 800, color: 'var(--gold-primary)' }}>
-                        {item.revenue} ج.م
+                    <tr key={day}>
+                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{formattedDate}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{item.count} طلب</td>
+                      <td style={{ fontWeight: 800, color: 'var(--gold-primary)', whiteSpace: 'nowrap' }}>
+                        <span dir="ltr">{formatMoney(item.revenue)}</span> ج.م
                       </td>
-                      <td style={{ padding: '10px 8px' }}>
+                      <td>
                         <div
                           style={{
                             height: '8px',
@@ -282,22 +379,22 @@ export const ReportsTab = () => {
             لا توجد بيانات للأصناف المباعة.
           </p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '14px' }}>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
               <thead>
-                <tr style={{ borderBottom: '2px solid var(--border-subtle)', color: 'var(--ink-muted)' }}>
-                  <th style={{ padding: '8px' }}>المنتج والتوليفة</th>
-                  <th style={{ padding: '8px' }}>الكمية المطلوبة</th>
-                  <th style={{ padding: '8px' }}>إجمالي المبيعات</th>
+                <tr>
+                  <th>المنتج والتوليفة</th>
+                  <th>الكمية</th>
+                  <th>إجمالي المبيعات</th>
                 </tr>
               </thead>
               <tbody>
                 {reportData.productList.map((prod, idx) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td style={{ padding: '10px 8px', fontWeight: 700 }}>{prod.name}</td>
-                    <td style={{ padding: '10px 8px' }}>{prod.qty} قطعة</td>
-                    <td style={{ padding: '10px 8px', fontWeight: 800, color: 'var(--gold-primary)' }}>
-                      {prod.revenue > 0 ? `${prod.revenue} ج.م` : '-'}
+                  <tr key={idx}>
+                    <td style={{ fontWeight: 700 }}>{prod.name}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{prod.qty} قطعة</td>
+                    <td style={{ fontWeight: 800, color: 'var(--gold-primary)', whiteSpace: 'nowrap' }}>
+                      {prod.revenue > 0 ? <><span dir="ltr">{formatMoney(prod.revenue)}</span> ج.م</> : '-'}
                     </td>
                   </tr>
                 ))}

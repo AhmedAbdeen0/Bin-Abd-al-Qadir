@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import { useStore } from './context/StoreContext';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -16,10 +17,36 @@ import { Footer } from './components/Footer';
 import { ToastContainer } from './components/ToastContainer';
 import { AdminPortal } from './components/admin/AdminPortal';
 import { ProductCard } from './components/ProductCard';
-import { Coffee, SearchX, X } from 'lucide-react';
+import { ProductQuickViewModal } from './components/ProductQuickViewModal';
+import { OfflineIndicator } from './components/PWAInstallButton';
+import { Coffee, SearchX, X, RefreshCw, ArrowUpDown, Heart } from 'lucide-react';
+
+const getBasePrice = (p) => Number(p?.variants?.[0]?.price ?? p?.price) || 0;
 
 export const App = () => {
-  const { categories, products, isLoading, searchQuery, setSearchQuery } = useStore();
+  const {
+    categories,
+    products,
+    beans,
+    favorites,
+    isFavorite,
+    isLoading,
+    refreshCatalog,
+    searchQuery,
+    setSearchQuery,
+  } = useStore();
+  const [sortBy, setSortBy] = useState('default'); // 'default' | 'price-asc' | 'price-desc'
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [selectedBean, setSelectedBean] = useState('all');
+
+  const availableBeanNames = useMemo(() => {
+    const names = new Set([
+      ...beans.map((b) => b.name),
+      ...products.flatMap((p) => (Array.isArray(p.beans) ? p.beans : [])),
+    ].filter(Boolean));
+    return [...names];
+  }, [beans, products]);
 
   // Search filtered products
   const searchResults = useMemo(() => {
@@ -33,16 +60,35 @@ export const App = () => {
     });
   }, [products, searchQuery]);
 
+  const visibleProducts = useMemo(() => {
+    let list = [...products];
+    if (onlyAvailable) {
+      list = list.filter((p) => p.available !== false);
+    }
+    if (onlyFavorites) {
+      list = list.filter((p) => isFavorite(p.id));
+    }
+    if (selectedBean !== 'all') {
+      list = list.filter((p) => Array.isArray(p.beans) && p.beans.includes(selectedBean));
+    }
+    if (sortBy === 'price-asc') {
+      list = [...list].sort((a, b) => getBasePrice(a) - getBasePrice(b));
+    } else if (sortBy === 'price-desc') {
+      list = [...list].sort((a, b) => getBasePrice(b) - getBasePrice(a));
+    }
+    return list;
+  }, [products, sortBy, onlyAvailable, onlyFavorites, selectedBean, isFavorite]);
+
   // Group products by category
   const productsByCategory = useMemo(() => {
     const map = {};
-    products.forEach((p) => {
+    visibleProducts.forEach((p) => {
       const cat = p.cat || 'أخرى';
       if (!map[cat]) map[cat] = [];
       map[cat].push(p);
     });
     return map;
-  }, [products]);
+  }, [visibleProducts]);
 
   // Find any dynamically added categories
   const dynamicCategories = useMemo(() => {
@@ -52,6 +98,7 @@ export const App = () => {
   }, [categories, productsByCategory]);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="app-root">
       {/* Header */}
       <Header />
@@ -64,14 +111,16 @@ export const App = () => {
             <div
               style={{
                 display: 'flex',
+                flexWrap: 'wrap',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                gap: '12px',
                 marginBottom: '24px',
                 borderBottom: '1px solid var(--border-subtle)',
                 paddingBottom: '14px',
               }}
             >
-              <h2 style={{ fontSize: '20px', fontWeight: 800 }}>
+              <h2 style={{ fontSize: '18px', fontWeight: 800 }}>
                 نتائج البحث عن: "{searchQuery}" ({searchResults.length})
               </h2>
               <button
@@ -140,25 +189,134 @@ export const App = () => {
                 </div>
               ) : (
                 <>
-                  {/* Standard Categories */}
-                  {categories.map((cat) => (
-                    <CategorySection
-                      key={cat.id}
-                      title={cat.title}
-                      desc={cat.desc}
-                      products={productsByCategory[cat.title] || []}
-                    />
-                  ))}
+                  {products.length === 0 ? (
+                    <div
+                      className="kpi-card"
+                      style={{
+                        textAlign: 'center',
+                        padding: '40px 20px',
+                        margin: '26px auto',
+                        maxWidth: '520px',
+                      }}
+                    >
+                      <Coffee size={40} color="#c97a2b" style={{ margin: '0 auto 12px' }} />
+                      <h3 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '6px' }}>
+                        تعذر عرض المنتجات حالياً
+                      </h3>
+                      <p style={{ fontSize: '14px', color: 'var(--ink-muted)', marginBottom: '16px' }}>
+                        تأكد من اتصالك بالإنترنت واضغط لإعادة تحميل قائمة البن والتوليفات.
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={refreshCatalog}
+                      >
+                        <RefreshCw size={15} />
+                        إعادة تحميل المنتجات
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="catalog-toolbar">
+                        <div className="catalog-toolbar-count">
+                          عرض <strong>{visibleProducts.length}</strong> صنف
+                        </div>
+                        <div className="catalog-toolbar-controls">
+                          <button
+                            type="button"
+                            className={`cat-nav-btn btn-sm ${onlyFavorites ? 'active' : ''}`}
+                            onClick={() => setOnlyFavorites((prev) => !prev)}
+                          >
+                            <Heart size={13} fill={onlyFavorites ? 'currentColor' : 'none'} />
+                            <span>المفضلة{favorites.length > 0 ? ` (${favorites.length})` : ''}</span>
+                          </button>
 
-                  {/* Dynamic Newly Added Categories (if any) */}
-                  {dynamicCategories.map((catTitle) => (
-                    <CategorySection
-                      key={catTitle}
-                      title={catTitle}
-                      desc="أصناف وتوليفات مضافة حديثاً"
-                      products={productsByCategory[catTitle] || []}
-                    />
-                  ))}
+                          <button
+                            type="button"
+                            className={`cat-nav-btn btn-sm ${onlyAvailable ? 'active' : ''}`}
+                            onClick={() => setOnlyAvailable((prev) => !prev)}
+                          >
+                            المتوفر فقط
+                          </button>
+
+                          {availableBeanNames.length > 0 && (
+                            <div className="catalog-sort-wrap">
+                              <Coffee size={14} color="var(--gold-primary)" />
+                              <select
+                                value={selectedBean}
+                                onChange={(e) => setSelectedBean(e.target.value)}
+                                aria-label="فلترة حسب نوع البن"
+                              >
+                                <option value="all">كل أنواع البن</option>
+                                {availableBeanNames.map((bName) => (
+                                  <option key={bName} value={bName}>
+                                    بن: {bName}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+
+                          <div className="catalog-sort-wrap">
+                            <ArrowUpDown size={14} color="var(--gold-primary)" />
+                            <select
+                              value={sortBy}
+                              onChange={(e) => setSortBy(e.target.value)}
+                              aria-label="ترتيب المنتجات"
+                            >
+                              <option value="default">الترتيب الافتراضي</option>
+                              <option value="price-asc">السعر: من الأقل للأعلى</option>
+                              <option value="price-desc">السعر: من الأعلى للأقل</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {visibleProducts.length === 0 ? (
+                        <div className="kpi-card" style={{ textAlign: 'center', padding: '32px 18px', margin: '20px auto', maxWidth: '460px' }}>
+                          <p style={{ fontSize: '15px', color: 'var(--ink-secondary)', marginBottom: '12px' }}>
+                            {onlyFavorites
+                              ? 'لم تقم بإضافة أي أصناف إلى المفضلة حتى الآن.'
+                              : 'لا توجد أصناف مطابقة للفلاتر المحددة حالياً.'}
+                          </p>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => {
+                              setOnlyAvailable(false);
+                              setOnlyFavorites(false);
+                              setSelectedBean('all');
+                              setSortBy('default');
+                            }}
+                          >
+                            عرض كل الأصناف
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          {/* Standard Categories */}
+                          {categories.map((cat) => (
+                            <CategorySection
+                              key={cat.id}
+                              title={cat.title}
+                              desc={cat.desc}
+                              products={productsByCategory[cat.title] || []}
+                            />
+                          ))}
+
+                          {/* Dynamic Newly Added Categories (if any) */}
+                          {dynamicCategories.map((catTitle) => (
+                            <CategorySection
+                              key={catTitle}
+                              title={catTitle}
+                              desc="أصناف وتوليفات مضافة حديثاً"
+                              products={productsByCategory[catTitle] || []}
+                            />
+                          ))}
+                        </>
+                      )}
+                    </>
+                  )}
                 </>
               )}
 
@@ -193,12 +351,19 @@ export const App = () => {
       {/* Inquiry / Message Sheet */}
       <InquiryModal />
 
+      {/* Product Quick View Sheet */}
+      <ProductQuickViewModal />
+
       {/* Full Admin Management Portal */}
       <AdminPortal />
 
       {/* Floating Feedback Toasts */}
       <ToastContainer />
+
+      {/* Offline Connectivity Indicator */}
+      <OfflineIndicator />
     </div>
+    </MotionConfig>
   );
 };
 
