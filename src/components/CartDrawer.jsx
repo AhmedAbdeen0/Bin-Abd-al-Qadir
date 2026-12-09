@@ -1,8 +1,8 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
-import { formatMoney, buildOrderWhatsAppText, toEgyptWhatsAppUrl, STORE_WHATSAPP_NUMBER } from '../services/api';
+import { formatMoney } from '../services/api';
 import { LOGO } from '../assets/logo';
-import { X, Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Truck, MessageCircle } from 'lucide-react';
+import { X, Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Truck } from 'lucide-react';
 
 export const CartDrawer = () => {
   const {
@@ -234,36 +234,14 @@ export const CartDrawer = () => {
               * الأسعار شاملة القيمة والضريبة، التوصيل متاح داخل سوهاج وجميع المراكز.
             </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <button
-                className="btn btn-primary"
-                style={{ width: '100%', padding: '13px' }}
-                onClick={handleCheckoutClick}
-              >
-                <span>إتمام الطلب</span>
-                <ArrowLeft size={18} />
-              </button>
-
-              <a
-                href={toEgyptWhatsAppUrl(
-                  STORE_WHATSAPP_NUMBER,
-                  `${buildOrderWhatsAppText({
-                    name: customer?.name && customer.name !== 'عميل' ? customer.name : '',
-                    phone: customer?.phone || '',
-                    items: cart,
-                    subtotal: cartTotal,
-                    total: cartTotal,
-                  })}\n\n(طلب سريع من السلة — يرجى تأكيد العنوان وسعر التوصيل)`
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-outline"
-                style={{ width: '100%', padding: '11px', textDecoration: 'none' }}
-              >
-                <MessageCircle size={17} color="#166534" />
-                <span>طلب سريع عبر واتساب (بدون حساب)</span>
-              </a>
-            </div>
+            <button
+              className="btn btn-primary"
+              style={{ width: '100%', padding: '13px' }}
+              onClick={handleCheckoutClick}
+            >
+              <span>إتمام الطلب</span>
+              <ArrowLeft size={18} />
+            </button>
           </div>
         )}
       </aside>
