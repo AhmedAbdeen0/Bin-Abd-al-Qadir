@@ -7,6 +7,7 @@ import {
   DEFAULT_GRIND,
   DELIVERY_ZONES,
   FREE_SHIPPING_THRESHOLD,
+  getEffectiveFreeShippingThreshold,
   IN_STORE_DRINKS,
   formatOrderCode,
   enrichOrdersWithProducts,
@@ -64,6 +65,8 @@ export const StoreProvider = ({ children }) => {
   const [inStoreDrinks, setInStoreDrinks] = useState(() =>
     IN_STORE_DRINKS.map((d, i) => ({ id: `drk_def_${i}`, ...d }))
   );
+  const [shippingSettings, setShippingSettings] = useState(() => api.getShippingSettingsSync());
+  const freeShippingThreshold = getEffectiveFreeShippingThreshold(shippingSettings);
   const [isLoading, setIsLoading] = useState(true);
 
   // Customer Auth
@@ -247,18 +250,20 @@ export const StoreProvider = ({ children }) => {
   const loadInitialData = async () => {
     setIsLoading(true);
     try {
-      const [fetchedProducts, fetchedBeans, fetchedCovers, fetchedCategories, fetchedDrinks] = await Promise.all([
+      const [fetchedProducts, fetchedBeans, fetchedCovers, fetchedCategories, fetchedDrinks, fetchedShipping] = await Promise.all([
         api.getProducts(),
         api.getBeans(),
         api.getCovers(),
         api.getCategories(),
         api.getInStoreDrinks(),
+        api.getShippingSettings(),
       ]);
       setProducts(fetchedProducts);
       setBeans(fetchedBeans);
       setCovers(fetchedCovers);
       setCategories(Array.isArray(fetchedCategories) ? fetchedCategories : []);
       setInStoreDrinks(Array.isArray(fetchedDrinks) ? fetchedDrinks : []);
+      if (fetchedShipping) setShippingSettings(fetchedShipping);
 
       if (!handledProductLinkRef.current && typeof window !== 'undefined' && Array.isArray(fetchedProducts)) {
         const params = new URLSearchParams(window.location.search);
@@ -750,6 +755,20 @@ export const StoreProvider = ({ children }) => {
     showToast('تمت استعادة قائمة المشروبات الافتراضية');
   };
 
+  const saveShippingSettings = async (settings) => {
+    const saved = await api.saveShippingSettings(settings);
+    setShippingSettings(saved);
+    showToast('تم حفظ إعدادات التوصيل المجاني بنجاح');
+    return saved;
+  };
+
+  const resetShippingSettings = async () => {
+    const defaults = await api.resetShippingSettings();
+    setShippingSettings(defaults);
+    showToast(`تمت استعادة الحد الافتراضي للتوصيل المجاني (${FREE_SHIPPING_THRESHOLD} ج.م)`);
+    return defaults;
+  };
+
   // Submit Order (from Customer checkout)
   const placeOrder = async (orderPayload) => {
     const prepSummary = cart
@@ -843,7 +862,8 @@ export const StoreProvider = ({ children }) => {
     roastLevels: ROAST_LEVELS,
     grindTypes: GRIND_TYPES,
     deliveryZones: DELIVERY_ZONES,
-    freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+    shippingSettings,
+    freeShippingThreshold,
     inStoreDrinks,
     products,
     beans,
@@ -923,6 +943,8 @@ export const StoreProvider = ({ children }) => {
     saveInStoreDrink,
     deleteInStoreDrink,
     resetInStoreDrinks,
+    saveShippingSettings,
+    resetShippingSettings,
 
     // Actions
     placeOrder,

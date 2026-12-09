@@ -29,6 +29,7 @@ export const GRIND_TYPES = [
 export const DEFAULT_GRIND = 'تركي ناعم';
 
 export const FREE_SHIPPING_THRESHOLD = 500;
+const SHIPPING_SETTINGS_KEY = 'bnabd_shipping_settings';
 
 export const DELIVERY_ZONES = [
   { name: 'مدينة سوهاج', fee: 25 },
@@ -45,14 +46,37 @@ export const DELIVERY_ZONES = [
   { name: 'استلام من الفرع (مجاناً)', fee: 0 },
 ];
 
-export const getDeliveryFee = (zoneName, subtotal = 0) => {
-  if (!zoneName) return 25;
+export const normalizeShippingSettings = (raw) => {
+  const enabled = raw?.freeShippingEnabled !== false;
+  const parsed = Number(raw?.freeShippingThreshold);
+  const threshold = Number.isFinite(parsed) && parsed >= 0
+    ? Math.round(parsed * 100) / 100
+    : FREE_SHIPPING_THRESHOLD;
+  return {
+    freeShippingEnabled: enabled,
+    freeShippingThreshold: threshold,
+  };
+};
+
+export const getEffectiveFreeShippingThreshold = (settings) =>
+  settings?.freeShippingEnabled === false ? null : (settings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD);
+
+export const getDeliveryFee = (zoneName, subtotal = 0, thresholdOverride) => {
+  const threshold = thresholdOverride === undefined
+    ? getEffectiveFreeShippingThreshold(getStored(SHIPPING_SETTINGS_KEY, null) || {
+        freeShippingEnabled: true,
+        freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+      })
+    : thresholdOverride;
+  const qualifiesForFree = threshold !== null && subtotal >= threshold;
+
+  if (!zoneName) return qualifiesForFree ? 0 : 25;
   const matched = DELIVERY_ZONES.find((z) => z.name === zoneName);
   if (matched) {
     if (matched.fee === 0) return 0;
-    return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : matched.fee;
+    return qualifiesForFree ? 0 : matched.fee;
   }
-  return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : 25;
+  return qualifiesForFree ? 0 : 25;
 };
 
 export const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100;
@@ -855,6 +879,32 @@ export const api = {
     }));
     setStored('bnabd_in_store_drinks', fallback);
     return fallback;
+  },
+
+  // --------------------------------------------------------------------------
+  // 5c. إعدادات التوصيل المجاني — localStorage (في انتظار دعم الباك إند)
+  // --------------------------------------------------------------------------
+  getShippingSettingsSync() {
+    return normalizeShippingSettings(getStored(SHIPPING_SETTINGS_KEY, null));
+  },
+
+  async getShippingSettings() {
+    return this.getShippingSettingsSync();
+  },
+
+  async saveShippingSettings(settings) {
+    const clean = normalizeShippingSettings(settings);
+    setStored(SHIPPING_SETTINGS_KEY, clean);
+    return clean;
+  },
+
+  async resetShippingSettings() {
+    const defaults = normalizeShippingSettings({
+      freeShippingEnabled: true,
+      freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+    });
+    setStored(SHIPPING_SETTINGS_KEY, defaults);
+    return defaults;
   },
 
   // --------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
-import { getDeliveryFee } from '../services/api';
+import { getDeliveryFee, formatMoney } from '../services/api';
 import { X, CheckCircle2, MessageCircle, Truck } from 'lucide-react';
 
 export const CheckoutModal = () => {
@@ -38,9 +38,11 @@ export const CheckoutModal = () => {
   const [usedSavedAddress, setUsedSavedAddress] = useState(false);
 
   const isPickup = gov.includes('استلام من الفرع');
-  const shippingFee = getDeliveryFee(gov, cartTotal);
+  const hasFreeShipping = freeShippingThreshold !== null && freeShippingThreshold !== undefined;
+  const qualifiesForFree = hasFreeShipping && cartTotal >= freeShippingThreshold;
+  const shippingFee = getDeliveryFee(gov, cartTotal, freeShippingThreshold);
   const finalTotal = cartTotal + shippingFee;
-  const remainingForFree = Math.max(0, (freeShippingThreshold || 500) - cartTotal);
+  const remainingForFree = hasFreeShipping ? Math.max(0, freeShippingThreshold - cartTotal) : null;
   const hasCustomSavedGov = gov && !zones.some((z) => z.name === gov);
 
   useEffect(() => {
@@ -331,7 +333,7 @@ ${itemsText}
                   <option key={z.name} value={z.name}>
                     {z.fee === 0
                       ? z.name
-                      : cartTotal >= (freeShippingThreshold || 500)
+                      : qualifiesForFree
                         ? `${z.name} (توصيل مجاني)`
                         : `${z.name} (+${z.fee} ج.م توصيل)`}
                   </option>
@@ -379,9 +381,11 @@ ${itemsText}
               <span>
                 {isPickup
                   ? 'الاستلام من الفرع مجاناً — الدفع عند الاستلام.'
-                  : remainingForFree === 0
-                    ? 'تهانينا! طلبك مؤهل للتوصيل المجاني داخل سوهاج والمراكز.'
-                    : `الدفع عند الاستلام • أضف ${remainingForFree} ج.م للحصول على توصيل مجاني (فوق ${freeShippingThreshold || 500} ج.م).`}
+                  : !hasFreeShipping
+                    ? 'الدفع عند الاستلام • تُحتسب رسوم التوصيل حسب المنطقة المختارة.'
+                    : remainingForFree === 0
+                      ? 'تهانينا! طلبك مؤهل للتوصيل المجاني داخل سوهاج والمراكز.'
+                      : `الدفع عند الاستلام • أضف ${formatMoney(remainingForFree)} ج.م للحصول على توصيل مجاني (فوق ${formatMoney(freeShippingThreshold)} ج.م).`}
               </span>
             </div>
 

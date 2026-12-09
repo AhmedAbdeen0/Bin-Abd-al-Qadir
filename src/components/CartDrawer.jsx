@@ -24,9 +24,14 @@ export const CartDrawer = () => {
 
   if (!isCartOpen) return null;
 
-  const threshold = freeShippingThreshold || 500;
-  const remainingForFree = Math.max(0, threshold - cartTotal);
-  const progressPct = Math.min(100, Math.round((cartTotal / threshold) * 100));
+  const hasFreeShipping = freeShippingThreshold !== null && freeShippingThreshold !== undefined;
+  const threshold = hasFreeShipping ? freeShippingThreshold : 0;
+  const remainingForFree = hasFreeShipping ? Math.max(0, threshold - cartTotal) : null;
+  const progressPct = !hasFreeShipping
+    ? 0
+    : threshold === 0
+      ? 100
+      : Math.min(100, Math.round((cartTotal / threshold) * 100));
 
   const handleCheckoutClick = () => {
     setIsCartOpen(false);
@@ -165,54 +170,58 @@ export const CartDrawer = () => {
         {cart.length > 0 && (
           <div style={{ marginTop: 'auto' }}>
             {/* Free Shipping Progress */}
-            <div
-              style={{
-                background: remainingForFree === 0 ? 'var(--status-ok-bg)' : 'var(--bg-accent)',
-                border: `1px solid ${remainingForFree === 0 ? '#16a34a44' : 'var(--border-subtle)'}`,
-                borderRadius: 'var(--radius-sm)',
-                padding: '10px 12px',
-                marginBottom: '12px',
-              }}
-            >
+            {hasFreeShipping && (
               <div
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  fontSize: '12.5px',
-                  fontWeight: 800,
-                  color: remainingForFree === 0 ? 'var(--status-ok-text)' : 'var(--ink-primary)',
-                  marginBottom: '7px',
-                }}
-              >
-                <Truck size={15} color={remainingForFree === 0 ? '#16a34a' : '#db8b3a'} />
-                <span>
-                  {remainingForFree === 0
-                    ? 'مبروك! طلبك مؤهل للتوصيل المجاني داخل سوهاج'
-                    : `باقي ${formatMoney(remainingForFree)} ج.م على التوصيل المجاني!`}
-                </span>
-              </div>
-              <div
-                style={{
-                  height: '6px',
-                  borderRadius: '99px',
-                  background: 'rgba(120, 80, 50, 0.14)',
-                  overflow: 'hidden',
+                  background: remainingForFree === 0 ? 'var(--status-ok-bg)' : 'var(--bg-accent)',
+                  border: `1px solid ${remainingForFree === 0 ? '#16a34a44' : 'var(--border-subtle)'}`,
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px 12px',
+                  marginBottom: '12px',
                 }}
               >
                 <div
                   style={{
-                    width: `${progressPct}%`,
-                    height: '100%',
-                    borderRadius: '99px',
-                    background: remainingForFree === 0
-                      ? '#16a34a'
-                      : 'linear-gradient(90deg, #c97a2b, #f5b168)',
-                    transition: 'width 0.35s ease',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    fontSize: '12.5px',
+                    fontWeight: 800,
+                    color: remainingForFree === 0 ? 'var(--status-ok-text)' : 'var(--ink-primary)',
+                    marginBottom: '7px',
                   }}
-                />
+                >
+                  <Truck size={15} color={remainingForFree === 0 ? '#16a34a' : '#db8b3a'} />
+                  <span>
+                    {remainingForFree === 0
+                      ? threshold === 0
+                        ? 'مبروك! التوصيل مجاني لجميع الطلبات داخل سوهاج'
+                        : 'مبروك! طلبك مؤهل للتوصيل المجاني داخل سوهاج'
+                      : `باقي ${formatMoney(remainingForFree)} ج.م على التوصيل المجاني!`}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    height: '6px',
+                    borderRadius: '99px',
+                    background: 'rgba(120, 80, 50, 0.14)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${progressPct}%`,
+                      height: '100%',
+                      borderRadius: '99px',
+                      background: remainingForFree === 0
+                        ? '#16a34a'
+                        : 'linear-gradient(90deg, #c97a2b, #f5b168)',
+                      transition: 'width 0.35s ease',
+                    }}
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="cart-total-box">
               <span>الإجمالي:</span>

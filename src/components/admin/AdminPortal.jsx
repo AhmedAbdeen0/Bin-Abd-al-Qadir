@@ -11,6 +11,7 @@ import {
   Store,
   BarChart3,
   Image,
+  Truck,
   LogOut,
   ArrowRight,
   Menu,
@@ -26,6 +27,7 @@ import { CategoriesTab } from './CategoriesTab';
 import { DrinksTab } from './DrinksTab';
 import { ReportsTab } from './ReportsTab';
 import { CoversTab } from './CoversTab';
+import { ShippingTab } from './ShippingTab';
 
 export const AdminPortal = () => {
   const { isAdminOpen, setIsAdminOpen, isAdmin, adminLogout, orders } = useStore();
@@ -46,6 +48,7 @@ export const AdminPortal = () => {
     { id: 'categories', label: 'الأقسام والفئات', shortLabel: 'الأقسام', icon: Tag },
     { id: 'beans', label: 'أنواع البن', shortLabel: 'البن', icon: Coffee },
     { id: 'drinks', label: 'مشروبات المحل', shortLabel: 'المشروبات', icon: Store },
+    { id: 'shipping', label: 'التوصيل والشحن', shortLabel: 'التوصيل', icon: Truck },
     { id: 'reports', label: 'التقارير والمبيعات', shortLabel: 'التقارير', icon: BarChart3 },
     { id: 'covers', label: 'صورة الغلاف', shortLabel: 'الغلاف', icon: Image },
   ];
@@ -187,6 +190,7 @@ export const AdminPortal = () => {
           {activeTab === 'categories' && <CategoriesTab />}
           {activeTab === 'beans' && <BeansTab />}
           {activeTab === 'drinks' && <DrinksTab />}
+          {activeTab === 'shipping' && <ShippingTab />}
           {activeTab === 'reports' && <ReportsTab />}
           {activeTab === 'covers' && <CoversTab />}
         </main>
