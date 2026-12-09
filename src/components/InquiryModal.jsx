@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { api } from '../services/api';
+import { api, normalizeDigits, toEgyptWhatsAppUrl, STORE_WHATSAPP_NUMBER } from '../services/api';
 import { X, Send, MessageCircle, CheckCircle2 } from 'lucide-react';
 
 export const InquiryModal = () => {
@@ -15,16 +15,17 @@ export const InquiryModal = () => {
 
   if (!isInquiryOpen) return null;
 
-  const waLink = `https://wa.me/201043494556?text=${encodeURIComponent(
-    `استفسار من موقع بن عبدالقادر:\nالاسم: ${name.trim() || 'عميل'}\nالموبايل: ${phone.trim() || ''}\nالرسالة: ${msg.trim()}`
-  )}`;
+  const waLink = toEgyptWhatsAppUrl(
+    STORE_WHATSAPP_NUMBER,
+    `استفسار من موقع بن عبدالقادر:\nالاسم: ${name.trim() || 'عميل'}\nالموبايل: ${normalizeDigits(phone).trim() || ''}\nالرسالة: ${msg.trim()}`
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
     const trimmedName = name.trim();
-    const trimmedPhone = phone.trim();
+    const trimmedPhone = normalizeDigits(phone).replace(/\D/g, '');
     const trimmedMsg = msg.trim();
 
     if (!trimmedName || !trimmedPhone || !trimmedMsg) {

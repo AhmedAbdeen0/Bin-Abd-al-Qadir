@@ -152,6 +152,24 @@ export const toCategoryId = (title = '') =>
     .replace(/\s+/g, '-')
     .replace(/[^\u0621-\u064Aa-zA-Z0-9_-]/g, '');
 
+export const STORE_WHATSAPP_NUMBER = '201043494556';
+
+export const normalizeDigits = (value = '') =>
+  String(value || '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+
+export const toEgyptWhatsAppUrl = (phone = STORE_WHATSAPP_NUMBER, text = '') => {
+  const digits = normalizeDigits(phone).replace(/\D/g, '');
+  if (!digits) return '';
+  let normalized = digits;
+  if (digits.startsWith('00')) normalized = digits.slice(2);
+  else if (digits.startsWith('0')) normalized = `2${digits}`;
+  else if (!digits.startsWith('20') && digits.length === 10) normalized = `20${digits}`;
+  const query = text ? `?text=${encodeURIComponent(text)}` : '';
+  return `https://wa.me/${normalized}${query}`;
+};
+
 export const formatOrderCode = (id = '') => {
   const s = String(id || '');
   return isUUID(s) ? `#${s.slice(0, 8).toUpperCase()}` : s;
@@ -313,6 +331,64 @@ export const getOrderTotals = (order) => {
     hasShippingInfo,
     total,
   };
+};
+
+export const buildOrderWhatsAppText = (order, { includeHeader = true } = {}) => {
+  const itemsText = (order?.items || [])
+    .map((i) => {
+      if (typeof i === 'string') return `• ${i}`;
+      const details = [
+        i.variant ? `(${i.variant})` : '',
+        i.roast ? `(تحميص ${i.roast})` : '',
+        i.grind ? `(طحن ${i.grind})` : '',
+        i.weight ? `[${i.weight}]` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const linePrice = i.lineTotal ?? ((Number(i.price) || 0) * (Number(i.qty) || 1));
+      return `• ${i.name}${details ? ` ${details}` : ''} × ${i.qty || 1}${linePrice > 0 ? ` = ${formatMoney(linePrice)} ج.م` : ''}`;
+    })
+    .join('\n');
+
+  const { subtotal, shippingFee, hasShippingInfo, total } = getOrderTotals(order);
+  const lines = [
+    includeHeader ? 'طلب جديد من موقع بن عبدالقادر:' : '',
+    order?.id ? `رقم الطلب: ${order.displayId || formatOrderCode(order.id)}` : '',
+    order?.name ? `الاسم: ${order.name}` : '',
+    order?.phone ? `الموبايل: ${order.phone}` : '',
+    order?.gov || order?.addr
+      ? `العنوان: ${[order.gov, order.addr].filter(Boolean).join(' - ')}`
+      : '',
+    order?.note ? `ملاحظات: ${order.note}` : '',
+    '',
+    'الأصناف:',
+    itemsText,
+    '',
+    `مجموع الأصناف: ${formatMoney(subtotal)} ج.م`,
+    hasShippingInfo
+      ? `التوصيل: ${shippingFee > 0 ? `${formatMoney(shippingFee)} ج.م` : 'مجاني'}`
+      : '',
+    `الإجمالي المطلوب: ${formatMoney(total)} ج.م (الدفع عند الاستلام)`,
+  ];
+
+  return lines.filter((line, idx, arr) => !(line === '' && (idx === 0 || arr[idx - 1] === ''))).join('\n');
+};
+
+const ORDER_META_KEY = 'bnabd_order_meta';
+
+const getOrderMetaMap = () => getStored(ORDER_META_KEY, {});
+
+const saveOrderMeta = (id, patch = {}) => {
+  if (!id) return;
+  const current = getOrderMetaMap();
+  const existing = current[id] || {};
+  const nextEntry = {
+    ...existing,
+    ...(patch.eta !== undefined ? { eta: patch.eta } : {}),
+    ...(patch.reason !== undefined ? { reason: patch.reason } : {}),
+    updatedAt: Date.now(),
+  };
+  setStored(ORDER_META_KEY, { ...current, [id]: nextEntry });
 };
 
 const resolveDtoTotals = (o, mappedItems) => {
@@ -563,10 +639,14 @@ const mapOrderDto = (o, idx = 0, products = []) => {
   });
 
   const totals = resolveDtoTotals(o, mappedItems);
+  const localMeta = getOrderMetaMap()[o.id] || {};
+  const stableDisplayId = isUUID(o.id)
+    ? formatOrderCode(o.id)
+    : (o.id ? String(o.id) : `طلب #${idx + 1}`);
 
   const mapped = {
     id: o.id,
-    displayId: `طلب #${idx + 1}`,
+    displayId: stableDisplayId,
     name: explicitCustomerName || emailPrefix || 'عميل',
     _explicitCustomerName: explicitCustomerName,
     _emailPrefix: emailPrefix,
@@ -576,6 +656,8 @@ const mapOrderDto = (o, idx = 0, products = []) => {
     addr,
     gov,
     note: o.productDescription,
+    eta: o.eta || localMeta.eta || '',
+    reason: o.reason || localMeta.reason || '',
     subtotal: totals.subtotal,
     shippingFee: totals.shippingFee,
     hasShippingInfo: totals.hasShippingInfo,
@@ -766,7 +848,7 @@ export const api = {
       if (!res.ok) return null;
       const orders = await res.json();
       if (!Array.isArray(orders)) return [];
-      return orders.map((o, idx) => mapOrderDto(o, idx));
+      return orders.map((o, idx) => mapOrderDto(o, idx)).sort((a, b) => b.t - a.t);
     } catch {
       return null;
     }
@@ -783,7 +865,7 @@ export const api = {
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list)) {
-            return list.map((o, idx) => mapOrderDto(o, idx));
+            return list.map((o, idx) => mapOrderDto(o, idx)).sort((a, b) => b.t - a.t);
           }
         }
       }
@@ -814,8 +896,9 @@ export const api = {
         }
       }
 
+      const normalizedPhone = normalizeDigits(orderData.phone).replace(/\D/g, '');
       const payload = {
-        phoneNumber: orderData.phone,
+        phoneNumber: normalizedPhone || orderData.phone,
         address:     `${orderData.gov ? orderData.gov + ' - ' : ''}${orderData.addr || ''}`,
         description: orderData.note || '',
       };
@@ -833,8 +916,10 @@ export const api = {
         const errText = await res.text().catch(() => '');
         throw new Error(arabicApiError(errText, 'فشل إرسال الطلب'));
       }
-      const numericCode = String(Date.now()).slice(-6);
-      return { id: numericCode, displayId: `طلب #${numericCode}`, t: Date.now(), status: 'جديد', ...orderData };
+      const created = await res.json().catch(() => null);
+      const createdId = created?.id || String(Date.now()).slice(-6);
+      const displayId = isUUID(createdId) ? formatOrderCode(createdId) : `طلب #${createdId}`;
+      return { id: createdId, displayId, t: Date.now(), status: 'جديد', ...orderData, phone: payload.phoneNumber };
     } catch (err) {
       console.error('createOrder error:', err);
       throw err;
@@ -854,6 +939,7 @@ export const api = {
       headers: withAdminAuth(),
     });
     if (!res.ok) throw new Error('فشل تحديث الطلب');
+    saveOrderMeta(id, patch);
     return { id, ...patch, t2: Date.now() };
   },
 

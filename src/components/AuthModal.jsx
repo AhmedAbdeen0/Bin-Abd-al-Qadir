@@ -12,7 +12,7 @@ import {
   KeyRound,
   ArrowRight,
 } from 'lucide-react';
-import { PASSWORD_PATTERN, PASSWORD_HINT } from '../services/api';
+import { PASSWORD_PATTERN, PASSWORD_HINT, normalizeDigits } from '../services/api';
 
 const lockToggleStyle = (shown) => ({
   position: 'absolute',
@@ -108,7 +108,7 @@ export const AuthModal = () => {
     setError('');
     const name = regName.trim();
     const email = regEmail.trim();
-    const phone = regPhone.trim();
+    const phone = normalizeDigits(regPhone).replace(/\D/g, '');
     if (!name || !email || !email.includes('@')) {
       setError('اكتب الاسم والبريد الإلكتروني الصحيح.');
       return;

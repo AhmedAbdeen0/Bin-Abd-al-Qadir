@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { formatMoney, formatOrderCode, getOrderTotals } from '../services/api';
+import { formatMoney, formatOrderCode, getOrderTotals, toEgyptWhatsAppUrl } from '../services/api';
 import { LOGO } from '../assets/logo';
 import { X, MessageCircle, Download, Copy, Printer } from 'lucide-react';
 
@@ -215,7 +215,7 @@ export const InvoiceModal = ({ order, onClose, showToast, showSendToCustomer = t
   if (!order || typeof document === 'undefined') return null;
 
   const orderCode = order.displayId || formatOrderCode(order.id);
-  const cleanPhone = String(order.phone || '').replace(/\D/g, '');
+  const customerWaUrl = toEgyptWhatsAppUrl(order.phone, buildInvoiceText(order));
   const { subtotal, shippingFee, hasShippingInfo, total } = getOrderTotals(order);
 
   const handleSavePng = async () => {
@@ -352,9 +352,9 @@ export const InvoiceModal = ({ order, onClose, showToast, showSendToCustomer = t
         </div>
 
         <div className="invoice-actions-grid no-print">
-          {showSendToCustomer && cleanPhone && (
+          {showSendToCustomer && customerWaUrl && (
             <a
-              href={`https://wa.me/2${cleanPhone}?text=${encodeURIComponent(buildInvoiceText(order))}`}
+              href={customerWaUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-primary"

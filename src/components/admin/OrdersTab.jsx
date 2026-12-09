@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
-import { formatMoney, formatOrderCode, getOrderTotals } from '../../services/api';
+import { formatMoney, formatOrderCode, getOrderTotals, toEgyptWhatsAppUrl } from '../../services/api';
 import { LOGO } from '../../assets/logo';
 import { InvoiceModal } from '../InvoiceModal';
 import { Phone, MessageCircle, Check, X, Truck, Clock, Search, RefreshCw, Printer } from 'lucide-react';
@@ -262,16 +262,18 @@ export const OrdersTab = () => {
                     <Phone size={14} />
                     اتصال بالعميل
                   </a>
-                  <a
-                    href={`https://wa.me/2${order.phone}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-outline btn-sm"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <MessageCircle size={14} color="#166534" />
-                    محادثة واتساب
-                  </a>
+                  {toEgyptWhatsAppUrl(order.phone) && (
+                    <a
+                      href={toEgyptWhatsAppUrl(order.phone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline btn-sm"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      <MessageCircle size={14} color="#166534" />
+                      محادثة واتساب
+                    </a>
+                  )}
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
@@ -338,19 +340,55 @@ export const OrdersTab = () => {
                         <Clock size={15} style={{ verticalAlign: 'middle', marginLeft: '4px' }} />
                         موعد التسليم: {order.eta || 'قيد التحضير'}
                       </div>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => handleDelivered(order.id)}
-                      >
-                        <Truck size={16} />
-                        تم التسليم للعميل
-                      </button>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                        {toEgyptWhatsAppUrl(order.phone) && (
+                          <a
+                            href={toEgyptWhatsAppUrl(
+                              order.phone,
+                              `أهلاً بك يا ${order.name} في بن عبدالقادر ☕\nتم قبول طلبك (${order.displayId || formatOrderCode(order.id)}) وجاري تحضيره.\nموعد التسليم المتوقع: ${order.eta || 'قيد التحضير'}\nالإجمالي المطلوب: ${formatMoney(getOrderTotals(order).total)} ج.م`
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-outline btn-sm"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            <MessageCircle size={15} color="#166534" />
+                            إبلاغ العميل بالتسليم
+                          </a>
+                        )}
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleDelivered(order.id)}
+                        >
+                          <Truck size={16} />
+                          تم التسليم للعميل
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  {currentStatus === 'مرفوض' && order.reason && (
-                    <div style={{ fontSize: '13px', color: '#991b1b' }}>
-                      <strong>سبب الرفض:</strong> {order.reason}
+                  {currentStatus === 'مرفوض' && (
+                    <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                      {order.reason ? (
+                        <div style={{ fontSize: '13px', color: '#991b1b' }}>
+                          <strong>سبب الرفض:</strong> {order.reason}
+                        </div>
+                      ) : <span />}
+                      {toEgyptWhatsAppUrl(order.phone) && (
+                        <a
+                          href={toEgyptWhatsAppUrl(
+                            order.phone,
+                            `أهلاً بك يا ${order.name}، نعتذر لك بخصوص طلبك (${order.displayId || formatOrderCode(order.id)}) من بن عبدالقادر.\n${order.reason ? `السبب: ${order.reason}\n` : ''}يمكنك التواصل معنا لأي بديل مناسب.`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-outline btn-sm"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          <MessageCircle size={15} color="#991b1b" />
+                          إبلاغ العميل بالاعتذار
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>

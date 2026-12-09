@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
-import { getDeliveryFee, formatMoney } from '../services/api';
+import {
+  getDeliveryFee,
+  formatMoney,
+  normalizeDigits,
+  buildOrderWhatsAppText,
+  toEgyptWhatsAppUrl,
+  STORE_WHATSAPP_NUMBER,
+} from '../services/api';
 import { X, CheckCircle2, MessageCircle, Truck } from 'lucide-react';
 
 export const CheckoutModal = () => {
@@ -35,6 +42,7 @@ export const CheckoutModal = () => {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [fallbackOrder, setFallbackOrder] = useState(null);
   const [usedSavedAddress, setUsedSavedAddress] = useState(false);
 
   const isPickup = gov.includes('استلام من الفرع');
@@ -76,9 +84,10 @@ export const CheckoutModal = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setFallbackOrder(null);
 
     const trimmedName = name.trim();
-    const trimmedPhone = phone.trim();
+    const trimmedPhone = normalizeDigits(phone).replace(/\D/g, '');
     const trimmedGov = gov.trim();
     const trimmedAddr = isPickup && !addr.trim() ? 'استلام من الفرع' : addr.trim();
 
@@ -111,7 +120,19 @@ export const CheckoutModal = () => {
       });
       setConfirmedOrder(order);
     } catch (err) {
-      setError(err.message || 'حدث خطأ أثناء إتمام الطلب، يرجى المحاولة ثانية');
+      setError(err.message || 'حدث خطأ أثناء إتمام الطلب، يمكنك إعادة المحاولة أو إرسال الطلب عبر واتساب');
+      setFallbackOrder({
+        name: trimmedName,
+        phone: trimmedPhone,
+        gov: trimmedGov,
+        addr: trimmedAddr,
+        note: note.trim(),
+        items: cart,
+        subtotal: cartTotal,
+        shippingFee,
+        hasShippingInfo: true,
+        total: finalTotal,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -120,32 +141,11 @@ export const CheckoutModal = () => {
   const handleClose = () => {
     setIsCheckoutOpen(false);
     setConfirmedOrder(null);
+    setFallbackOrder(null);
   };
 
-  // WhatsApp link generator
-  const getWhatsAppLink = (order) => {
-    const itemsText = order.items
-      .map(
-        (i) =>
-          `• ${i.name} ${i.variant ? `(${i.variant})` : ''} ${i.roast ? `(تحميص ${i.roast})` : ''} ${i.grind ? `(طحن ${i.grind})` : ''} [${i.weight}] × ${i.qty}`
-      )
-      .join('\n');
-    const orderShipping = Number(order.shippingFee) || 0;
-    const msg = `طلب جديد من موقع بن عبدالقادر:
-رقم الطلب: ${order.id}
-الاسم: ${order.name}
-الموبايل: ${order.phone}
-العنوان: ${order.gov} - ${order.addr}
-${order.note ? `ملاحظات: ${order.note}\n` : ''}
-الأصناف:
-${itemsText}
-
-مجموع الأصناف: ${order.subtotal ?? order.total} ج.م
-التوصيل: ${orderShipping > 0 ? `${orderShipping} ج.م` : 'مجاني'}
-الإجمالي المطلوب: ${order.total} ج.م (الدفع عند الاستلام)`;
-
-    return `https://wa.me/201043494556?text=${encodeURIComponent(msg)}`;
-  };
+  const getWhatsAppLink = (order) =>
+    toEgyptWhatsAppUrl(STORE_WHATSAPP_NUMBER, buildOrderWhatsAppText(order));
 
   return (
     <>
@@ -169,7 +169,7 @@ ${itemsText}
               شكراً لك يا {confirmedOrder.name}!
             </h4>
             <p style={{ fontSize: '15px', color: 'var(--ink-secondary)', marginBottom: '16px' }}>
-              رقم طلبك هو: <strong style={{ color: 'var(--ink-primary)' }}>{confirmedOrder.id}</strong>
+              رقم طلبك هو: <strong style={{ color: 'var(--ink-primary)' }}>{confirmedOrder.displayId || confirmedOrder.id}</strong>
               <br />
               الإجمالي: <strong>{confirmedOrder.total} ج.م</strong>{' '}
               ({Number(confirmedOrder.shippingFee) > 0 ? `شامل ${confirmedOrder.shippingFee} ج.م توصيل • ` : 'توصيل مجاني • '}
@@ -390,6 +390,19 @@ ${itemsText}
             </div>
 
             {error && <div className="form-error" style={{ marginBottom: '12px' }}>{error}</div>}
+
+            {fallbackOrder && (
+              <a
+                href={getWhatsAppLink(fallbackOrder)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-outline"
+                style={{ width: '100%', textDecoration: 'none', marginBottom: '10px' }}
+              >
+                <MessageCircle size={17} color="#166534" />
+                <span>إرسال هذا الطلب عبر واتساب كبديل</span>
+              </a>
+            )}
 
             <button
               type="submit"
