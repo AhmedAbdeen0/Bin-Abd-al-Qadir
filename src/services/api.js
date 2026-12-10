@@ -39,28 +39,8 @@ export const GRIND_TYPES = [
 
 export const DEFAULT_GRIND = 'تركي ناعم';
 
-export const FREE_SHIPPING_THRESHOLD = 500;
-const SHIPPING_SETTINGS_KEY = 'bnabd_shipping_settings';
-
-export const DELIVERY_ZONES = [
-  { name: 'مدينة سوهاج', fee: 25 },
-  { name: 'أخميم', fee: 30 },
-  { name: 'المنشاة', fee: 35 },
-  { name: 'المراغة', fee: 40 },
-  { name: 'طهطا', fee: 45 },
-  { name: 'طما', fee: 50 },
-  { name: 'جرجا', fee: 50 },
-  { name: 'ساقلتة', fee: 45 },
-  { name: 'جهينة', fee: 50 },
-  { name: 'البلينا', fee: 55 },
-  { name: 'دار السلام', fee: 55 },
-  { name: 'استلام من الفرع (مجاناً)', fee: 0 },
-];
-
-export const normalizeDeliveryZones = (rawZones, fallbackToDefaults = true) => {
-  if (!Array.isArray(rawZones) || rawZones.length === 0) {
-    return fallbackToDefaults ? DELIVERY_ZONES.map((z) => ({ ...z })) : [];
-  }
+export const normalizeDeliveryZones = (rawZones) => {
+  if (!Array.isArray(rawZones) || rawZones.length === 0) return [];
   const seen = new Set();
   const normalized = [];
   for (const item of rawZones) {
@@ -76,49 +56,14 @@ export const normalizeDeliveryZones = (rawZones, fallbackToDefaults = true) => {
       fee: roundMoney(parsedFee),
     });
   }
-  if (normalized.length > 0) return normalized;
-  return fallbackToDefaults ? DELIVERY_ZONES.map((z) => ({ ...z })) : [];
+  return normalized;
 };
 
-export const normalizeShippingSettings = (raw, { allowEmptyZones = false } = {}) => {
-  const enabled = raw?.freeShippingEnabled !== false;
-  const parsed = Number(raw?.freeShippingThreshold);
-  const threshold = Number.isFinite(parsed) && parsed >= 0
-    ? roundMoney(parsed)
-    : FREE_SHIPPING_THRESHOLD;
-  const hasExplicitEmpty = allowEmptyZones && Array.isArray(raw?.deliveryZones) && raw.deliveryZones.length === 0;
-  return {
-    freeShippingEnabled: enabled,
-    freeShippingThreshold: threshold,
-    deliveryZones: hasExplicitEmpty
-      ? []
-      : normalizeDeliveryZones(raw?.deliveryZones, !allowEmptyZones),
-  };
-};
-
-export const getEffectiveFreeShippingThreshold = (settings) =>
-  settings?.freeShippingEnabled === false ? null : (settings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD);
-
-export const getDeliveryFee = (zoneName, subtotal = 0, thresholdOverride, zonesOverride) => {
-  const stored = (thresholdOverride === undefined || zonesOverride === undefined)
-    ? normalizeShippingSettings(getStored(SHIPPING_SETTINGS_KEY, null))
-    : null;
-  const threshold = thresholdOverride === undefined
-    ? getEffectiveFreeShippingThreshold(stored)
-    : thresholdOverride;
-  const zones = Array.isArray(zonesOverride) && zonesOverride.length > 0
-    ? zonesOverride
-    : (stored?.deliveryZones || DELIVERY_ZONES);
-  const qualifiesForFree = threshold !== null && subtotal >= threshold;
-  const defaultFee = zones.find((z) => z.fee > 0)?.fee ?? 25;
-
-  if (!zoneName) return qualifiesForFree ? 0 : defaultFee;
-  const matched = zones.find((z) => z.name === zoneName);
-  if (matched) {
-    if (matched.fee === 0) return 0;
-    return qualifiesForFree ? 0 : matched.fee;
-  }
-  return qualifiesForFree ? 0 : defaultFee;
+export const getDeliveryFee = (zoneName, zones = []) => {
+  const list = Array.isArray(zones) ? zones : [];
+  if (list.length === 0) return 0;
+  const matched = zoneName ? list.find((z) => z.name === zoneName) : list[0];
+  return matched ? roundMoney(matched.fee) : roundMoney(list[0].fee);
 };
 
 export const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100;
@@ -1187,7 +1132,7 @@ export const api = {
   },
 
   // --------------------------------------------------------------------------
-  // 5c. مناطق التوصيل (/api/Delivery) وإعدادات التوصيل المجاني (localStorage)
+  // 5c. مناطق التوصيل — /api/Delivery
   // --------------------------------------------------------------------------
   async getDeliveryZones() {
     try {
@@ -1195,7 +1140,7 @@ export const api = {
       if (!res?.ok) return { ok: false, zones: [] };
       const list = await res.json().catch(() => null);
       if (!Array.isArray(list)) return { ok: false, zones: [] };
-      return { ok: true, zones: normalizeDeliveryZones(list, false) };
+      return { ok: true, zones: normalizeDeliveryZones(list) };
     } catch {
       return { ok: false, zones: [] };
     }
@@ -1267,50 +1212,6 @@ export const api = {
       throw new Error(arabicApiError(errText, 'فشل حذف مركز التوصيل من السيرفر (قد يكون مرتبطاً بطلبات سابقة)'));
     }
     return { success: true };
-  },
-
-  getShippingSettingsSync() {
-    return normalizeShippingSettings(getStored(SHIPPING_SETTINGS_KEY, null));
-  },
-
-  async getShippingSettings() {
-    const localRaw = getStored(SHIPPING_SETTINGS_KEY, null);
-    const localSettings = normalizeShippingSettings(localRaw);
-    const remote = await this.getDeliveryZones();
-    if (remote.ok) {
-      const merged = normalizeShippingSettings(
-        {
-          ...localSettings,
-          deliveryZones: remote.zones,
-        },
-        { allowEmptyZones: true }
-      );
-      setStored(SHIPPING_SETTINGS_KEY, merged);
-      return merged;
-    }
-    return localSettings;
-  },
-
-  async saveShippingSettings(settings) {
-    const clean = normalizeShippingSettings(settings, {
-      allowEmptyZones: Array.isArray(settings?.deliveryZones) && settings.deliveryZones.length === 0,
-    });
-    setStored(SHIPPING_SETTINGS_KEY, clean);
-    return clean;
-  },
-
-  async resetShippingSettings() {
-    const current = this.getShippingSettingsSync();
-    const defaults = normalizeShippingSettings(
-      {
-        freeShippingEnabled: true,
-        freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
-        deliveryZones: current.deliveryZones,
-      },
-      { allowEmptyZones: Array.isArray(current.deliveryZones) && current.deliveryZones.length === 0 }
-    );
-    setStored(SHIPPING_SETTINGS_KEY, defaults);
-    return defaults;
   },
 
   // --------------------------------------------------------------------------

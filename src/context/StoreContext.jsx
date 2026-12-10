@@ -5,9 +5,6 @@ import {
   ROAST_LEVELS,
   GRIND_TYPES,
   DEFAULT_GRIND,
-  DELIVERY_ZONES,
-  FREE_SHIPPING_THRESHOLD,
-  getEffectiveFreeShippingThreshold,
   IN_STORE_DRINKS,
   formatOrderCode,
   enrichOrdersWithProducts,
@@ -65,9 +62,7 @@ export const StoreProvider = ({ children }) => {
   const [inStoreDrinks, setInStoreDrinks] = useState(() =>
     IN_STORE_DRINKS.map((d, i) => ({ id: `drk_def_${i}`, ...d }))
   );
-  const [shippingSettings, setShippingSettings] = useState(() => api.getShippingSettingsSync());
-  const freeShippingThreshold = getEffectiveFreeShippingThreshold(shippingSettings);
-  const deliveryZones = shippingSettings.deliveryZones;
+  const [deliveryZones, setDeliveryZones] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Customer Auth
@@ -280,20 +275,20 @@ export const StoreProvider = ({ children }) => {
   const loadInitialData = async () => {
     setIsLoading(true);
     try {
-      const [fetchedProducts, fetchedBeans, fetchedCovers, fetchedCategories, fetchedDrinks, fetchedShipping] = await Promise.all([
+      const [fetchedProducts, fetchedBeans, fetchedCovers, fetchedCategories, fetchedDrinks, fetchedDelivery] = await Promise.all([
         api.getProducts(),
         api.getBeans(),
         api.getCovers(),
         api.getCategories(),
         api.getInStoreDrinks(),
-        api.getShippingSettings(),
+        api.getDeliveryZones(),
       ]);
       setProducts(fetchedProducts);
       setBeans(fetchedBeans);
       setCovers(fetchedCovers);
       setCategories(Array.isArray(fetchedCategories) ? fetchedCategories : []);
       setInStoreDrinks(Array.isArray(fetchedDrinks) ? fetchedDrinks : []);
-      if (fetchedShipping) setShippingSettings(fetchedShipping);
+      if (fetchedDelivery?.ok) setDeliveryZones(fetchedDelivery.zones);
 
       if (!handledProductLinkRef.current && typeof window !== 'undefined' && Array.isArray(fetchedProducts)) {
         const params = new URLSearchParams(window.location.search);
@@ -791,49 +786,20 @@ export const StoreProvider = ({ children }) => {
     showToast('تمت استعادة قائمة المشروبات الافتراضية');
   };
 
-  const saveShippingSettings = async (settings) => {
-    const merged = {
-      ...shippingSettings,
-      ...settings,
-    };
-    const saved = await api.saveShippingSettings(merged);
-    setShippingSettings(saved);
-    showToast('تم حفظ إعدادات التوصيل بنجاح');
-    return saved;
-  };
-
-  const resetShippingSettings = async () => {
-    const defaults = await api.resetShippingSettings();
-    setShippingSettings(defaults);
-    showToast(`تمت استعادة حد التوصيل المجاني الافتراضي (${FREE_SHIPPING_THRESHOLD} ج.م)`);
-    return defaults;
-  };
-
-  const applyZonesToSettings = async (zones) => {
-    const current = api.getShippingSettingsSync();
-    const saved = await api.saveShippingSettings({
-      freeShippingEnabled: current.freeShippingEnabled,
-      freeShippingThreshold: current.freeShippingThreshold,
-      deliveryZones: zones,
-    });
-    setShippingSettings(saved);
-    return saved.deliveryZones;
-  };
-
   const refreshDeliveryZones = async () => {
     const remote = await api.getDeliveryZones();
     if (!remote.ok) return null;
-    return await applyZonesToSettings(remote.zones);
+    setDeliveryZones(remote.zones);
+    return remote.zones;
   };
 
   const addDeliveryZone = async ({ name, fee }) => {
     const created = await api.createDeliveryZone({ name, fee });
     const remote = await api.getDeliveryZones();
     if (remote.ok) {
-      await applyZonesToSettings(remote.zones);
+      setDeliveryZones(remote.zones);
     } else {
-      const current = Array.isArray(deliveryZones) ? deliveryZones : [];
-      await applyZonesToSettings([...current, created]);
+      setDeliveryZones((prev) => [...prev, created]);
     }
     showToast(`تمت إضافة "${created.name}" وحفظها على السيرفر`);
     return created;
@@ -860,7 +826,7 @@ export const StoreProvider = ({ children }) => {
     } finally {
       const remote = await api.getDeliveryZones();
       if (remote.ok) {
-        await applyZonesToSettings(remote.zones);
+        setDeliveryZones(remote.zones);
       }
     }
 
@@ -873,36 +839,13 @@ export const StoreProvider = ({ children }) => {
     }
     const remote = await api.getDeliveryZones();
     if (remote.ok) {
-      await applyZonesToSettings(remote.zones);
+      setDeliveryZones(remote.zones);
     } else {
-      const current = Array.isArray(deliveryZones) ? deliveryZones : [];
-      await applyZonesToSettings(
-        current.filter((z) => (zone?.id ? z.id !== zone.id : z.name !== zone?.name))
+      setDeliveryZones((prev) =>
+        prev.filter((z) => (zone?.id ? z.id !== zone.id : z.name !== zone?.name))
       );
     }
     showToast(`تم حذف "${zone?.name || 'المركز'}"`);
-  };
-
-  const seedDefaultDeliveryZones = async () => {
-    const currentNames = new Set((deliveryZones || []).map((z) => String(z.name || '').trim().toLowerCase()));
-    const missing = DELIVERY_ZONES.filter((z) => !currentNames.has(z.name.trim().toLowerCase()));
-    if (missing.length === 0) {
-      showToast('جميع المراكز الافتراضية موجودة بالفعل');
-      return deliveryZones;
-    }
-
-    try {
-      for (const z of missing) {
-        await api.createDeliveryZone(z);
-      }
-    } finally {
-      const remote = await api.getDeliveryZones();
-      if (remote.ok) {
-        await applyZonesToSettings(remote.zones);
-      }
-    }
-
-    showToast(`تمت إضافة ${missing.length} مركز افتراضي على السيرفر`);
   };
 
   // Submit Order (from Customer checkout)
@@ -998,8 +941,6 @@ export const StoreProvider = ({ children }) => {
     roastLevels: ROAST_LEVELS,
     grindTypes: GRIND_TYPES,
     deliveryZones,
-    shippingSettings,
-    freeShippingThreshold,
     inStoreDrinks,
     products,
     beans,
@@ -1082,13 +1023,10 @@ export const StoreProvider = ({ children }) => {
     saveInStoreDrink,
     deleteInStoreDrink,
     resetInStoreDrinks,
-    saveShippingSettings,
-    resetShippingSettings,
     refreshDeliveryZones,
     addDeliveryZone,
     saveDeliveryZones,
     deleteDeliveryZone,
-    seedDefaultDeliveryZones,
 
     // Actions
     placeOrder,

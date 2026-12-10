@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import {
-  DELIVERY_ZONES,
   getDeliveryFee,
   formatMoney,
   normalizeDigits,
@@ -18,16 +17,13 @@ export const CheckoutModal = () => {
     cart,
     cartTotal,
     deliveryZones,
-    freeShippingThreshold,
     customer,
     savedAddress,
     placeOrder,
   } = useStore();
 
-  const zones = Array.isArray(deliveryZones) && deliveryZones.length > 0
-    ? deliveryZones
-    : DELIVERY_ZONES;
-  const defaultZoneName = zones[0].name;
+  const zones = Array.isArray(deliveryZones) ? deliveryZones : [];
+  const defaultZoneName = zones[0]?.name || '';
 
   const normalizeSavedGov = (savedGov) => {
     if (!savedGov) return defaultZoneName;
@@ -51,13 +47,11 @@ export const CheckoutModal = () => {
   const [fallbackOrder, setFallbackOrder] = useState(null);
   const [usedSavedAddress, setUsedSavedAddress] = useState(false);
 
-  const isPickup = gov.includes('استلام من الفرع');
-  const hasFreeShipping = freeShippingThreshold !== null && freeShippingThreshold !== undefined;
-  const qualifiesForFree = hasFreeShipping && cartTotal >= freeShippingThreshold;
-  const shippingFee = getDeliveryFee(gov, cartTotal, freeShippingThreshold, zones);
+  const selectedZone = zones.find((z) => z.name === gov) || null;
+  const isPickup = selectedZone?.fee === 0 || gov.includes('استلام من الفرع');
+  const shippingFee = getDeliveryFee(gov, zones);
   const finalTotal = cartTotal + shippingFee;
-  const remainingForFree = hasFreeShipping ? Math.max(0, freeShippingThreshold - cartTotal) : null;
-  const hasCustomSavedGov = gov && !zones.some((z) => z.name === gov);
+  const hasCustomSavedGov = gov && zones.length > 0 && !zones.some((z) => z.name === gov);
 
   useEffect(() => {
     if (zones.length === 0) return;
@@ -340,17 +334,19 @@ export const CheckoutModal = () => {
                 value={gov}
                 onChange={(e) => setGov(e.target.value)}
                 required
+                disabled={zones.length === 0}
               >
+                {zones.length === 0 && (
+                  <option value="">لا توجد مناطق توصيل متاحة من السيرفر</option>
+                )}
                 {hasCustomSavedGov && (
                   <option value={gov}>{gov}</option>
                 )}
                 {zones.map((z) => (
-                  <option key={z.name} value={z.name}>
+                  <option key={z.id || z.name} value={z.name}>
                     {z.fee === 0
-                      ? z.name
-                      : qualifiesForFree
-                        ? `${z.name} (توصيل مجاني)`
-                        : `${z.name} (+${z.fee} ج.م توصيل)`}
+                      ? `${z.name} (مجاناً)`
+                      : `${z.name} (+${z.fee} ج.م توصيل)`}
                   </option>
                 ))}
               </select>
@@ -387,20 +383,18 @@ export const CheckoutModal = () => {
                 alignItems: 'center',
                 gap: '8px',
                 fontSize: '13px',
-                color: remainingForFree === 0 || isPickup ? '#166534' : 'var(--ink-secondary)',
-                fontWeight: remainingForFree === 0 || isPickup ? 700 : 500,
+                color: isPickup || shippingFee === 0 ? '#166534' : 'var(--ink-secondary)',
+                fontWeight: isPickup || shippingFee === 0 ? 700 : 500,
                 margin: '12px 0 16px',
               }}
             >
               <Truck size={18} color="#db8b3a" style={{ flexShrink: 0 }} />
               <span>
-                {isPickup
-                  ? 'الاستلام من الفرع مجاناً — الدفع عند الاستلام.'
-                  : !hasFreeShipping
-                    ? 'الدفع عند الاستلام • تُحتسب رسوم التوصيل حسب المنطقة المختارة.'
-                    : remainingForFree === 0
-                      ? 'تهانينا! طلبك مؤهل للتوصيل المجاني داخل سوهاج والمراكز.'
-                      : `الدفع عند الاستلام • أضف ${formatMoney(remainingForFree)} ج.م للحصول على توصيل مجاني (فوق ${formatMoney(freeShippingThreshold)} ج.م).`}
+                {zones.length === 0
+                  ? 'تعذر تحميل مناطق التوصيل من السيرفر حالياً.'
+                  : isPickup || shippingFee === 0
+                    ? 'الاستلام مجاناً — الدفع عند الاستلام.'
+                    : 'الدفع عند الاستلام • تُحتسب رسوم التوصيل حسب المنطقة المختارة.'}
               </span>
             </div>
 
@@ -423,7 +417,7 @@ export const CheckoutModal = () => {
               type="submit"
               className="btn btn-primary"
               style={{ width: '100%', padding: '13px', fontSize: '16px' }}
-              disabled={isSubmitting}
+              disabled={isSubmitting || zones.length === 0}
             >
               {isSubmitting ? 'جاري إرسال الطلب...' : `تأكيد وإرسال الطلب (${finalTotal} ج.م)`}
             </button>
