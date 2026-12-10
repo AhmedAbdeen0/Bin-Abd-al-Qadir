@@ -194,9 +194,26 @@ export const StoreProvider = ({ children }) => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(() => {
-    if (typeof window === 'undefined' || customer || isAdmin) return false;
+  const [resetPrefill, setResetPrefill] = useState(() => {
+    if (typeof window === 'undefined') return { email: '', token: '' };
     const params = new URLSearchParams(window.location.search);
+    const isResetRoute =
+      /^\/reset-?password\/?$/i.test(window.location.pathname) ||
+      ((params.has('token') || params.has('code')) && (params.has('email') || params.has('reset')));
+    if (!isResetRoute) return { email: '', token: '' };
+    return {
+      email: params.get('email') || '',
+      token: params.get('token') || params.get('code') || '',
+    };
+  });
+  const [isAuthOpen, setIsAuthOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    const isResetRoute =
+      /^\/reset-?password\/?$/i.test(window.location.pathname) ||
+      ((params.has('token') || params.has('code')) && (params.has('email') || params.has('reset')));
+    if (isResetRoute) return true;
+    if (customer || isAdmin) return false;
     return (
       /^\/login\/?$/i.test(window.location.pathname) ||
       params.has('login') ||
@@ -206,6 +223,10 @@ export const StoreProvider = ({ children }) => {
   const [authDefaultMode, setAuthDefaultMode] = useState(() => {
     if (typeof window === 'undefined') return 'register';
     const params = new URLSearchParams(window.location.search);
+    const isResetRoute =
+      /^\/reset-?password\/?$/i.test(window.location.pathname) ||
+      ((params.has('token') || params.has('code')) && (params.has('email') || params.has('reset')));
+    if (isResetRoute) return 'reset';
     return /^\/login\/?$/i.test(window.location.pathname) || params.has('login') || params.has('confirmed')
       ? 'login'
       : 'register';
@@ -213,6 +234,10 @@ export const StoreProvider = ({ children }) => {
   const [authNotice, setAuthNotice] = useState(() => {
     if (typeof window === 'undefined') return '';
     const params = new URLSearchParams(window.location.search);
+    const isResetRoute =
+      /^\/reset-?password\/?$/i.test(window.location.pathname) ||
+      ((params.has('token') || params.has('code')) && (params.has('email') || params.has('reset')));
+    if (isResetRoute) return 'أدخل كلمة المرور الجديدة لتأكيد إعادة التعيين.';
     if (params.has('confirmed')) return 'تم تأكيد بريدك الإلكتروني بنجاح! سجّل دخولك الآن.';
     return '';
   });
@@ -220,7 +245,11 @@ export const StoreProvider = ({ children }) => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const isResetRoute =
+      /^\/reset-?password\/?$/i.test(window.location.pathname) ||
+      ((params.has('token') || params.has('code')) && (params.has('email') || params.has('reset')));
     if (
+      isResetRoute ||
       /^\/login\/?$/i.test(window.location.pathname) ||
       params.has('login') ||
       params.has('confirmed')
@@ -601,6 +630,12 @@ export const StoreProvider = ({ children }) => {
     return result;
   };
 
+  const resetPassword = async (email, token, newPassword) => {
+    const result = await api.resetPassword(email, token, newPassword);
+    showToast(result.message);
+    return result;
+  };
+
   const logoutCustomer = () => {
     setCustomer(null);
     localStorage.removeItem('bnabd_customer');
@@ -904,6 +939,8 @@ export const StoreProvider = ({ children }) => {
     setAuthDefaultMode,
     authNotice,
     setAuthNotice,
+    resetPrefill,
+    setResetPrefill,
     isMyOrdersOpen,
     setIsMyOrdersOpen,
     isInquiryOpen,
@@ -925,6 +962,7 @@ export const StoreProvider = ({ children }) => {
     loginCustomer,
     registerCustomer,
     forgotPassword,
+    resetPassword,
     logoutCustomer,
     loadCustomerOrders,
 

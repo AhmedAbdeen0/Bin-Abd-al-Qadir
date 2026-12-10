@@ -33,12 +33,15 @@ export const AuthModal = () => {
     setIsAuthOpen,
     authDefaultMode,
     authNotice,
+    setAuthNotice,
+    resetPrefill,
     loginCustomer,
     registerCustomer,
     forgotPassword,
+    resetPassword,
   } = useStore();
 
-  const [mode, setMode] = useState(authDefaultMode || 'register'); // 'login' | 'register' | 'forgot'
+  const [mode, setMode] = useState(authDefaultMode || 'register'); // 'login' | 'register' | 'forgot' | 'reset'
 
   // Login
   const [loginEmail, setLoginEmail] = useState('');
@@ -58,6 +61,14 @@ export const AuthModal = () => {
   const [forgotSent, setForgotSent] = useState(false);
   const [forgotMessage, setForgotMessage] = useState('');
 
+  // Reset password
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetNewPw, setResetNewPw] = useState('');
+  const [resetConfirmPw, setResetConfirmPw] = useState('');
+  const [showResetPw, setShowResetPw] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState(false);
+
   const [error, setError] = useState('');
   const [isBusy, setIsBusy] = useState(false);
 
@@ -67,6 +78,12 @@ export const AuthModal = () => {
       setError('');
       setForgotSent(false);
       setRegisterSuccess(false);
+      setResetSuccess(false);
+      setResetNewPw('');
+      setResetConfirmPw('');
+      setShowResetPw(false);
+      if (resetPrefill?.email) setResetEmail(resetPrefill.email);
+      if (resetPrefill?.token) setResetToken(resetPrefill.token);
     }
   }, [isAuthOpen, authDefaultMode]);
 
@@ -78,8 +95,10 @@ export const AuthModal = () => {
     setRegisterSuccess(false);
     setForgotSent(false);
     setForgotMessage('');
+    setResetSuccess(false);
     setShowLoginPw(false);
     setShowRegPw(false);
+    setShowResetPw(false);
   };
 
   /* ---- تسجيل الدخول (إيميل + باسورد) ---- */
@@ -144,6 +163,12 @@ export const AuthModal = () => {
     setIsBusy(true);
     try {
       const result = await forgotPassword(email);
+      setResetEmail(email);
+      if (result?.token) {
+        setResetToken(result.token);
+        switchMode('reset');
+        return;
+      }
       setForgotMessage(result?.message || '');
       setForgotSent(true);
     } catch (err) {
@@ -153,10 +178,47 @@ export const AuthModal = () => {
     }
   };
 
+  /* ---- تعيين كلمة مرور جديدة ---- */
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    const email = resetEmail.trim();
+    const token = resetToken.trim();
+    if (!email || !email.includes('@')) {
+      setError('اكتب البريد الإلكتروني المسجل بحسابك.');
+      return;
+    }
+    if (!token) {
+      setError('أدخل رمز التحقق المرسل في رسالة البريد الإلكتروني.');
+      return;
+    }
+    if (!PASSWORD_PATTERN.test(resetNewPw)) {
+      setError(PASSWORD_HINT);
+      return;
+    }
+    if (resetNewPw !== resetConfirmPw) {
+      setError('كلمتا المرور غير متطابقتين.');
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      await resetPassword(email, token, resetNewPw);
+      setAuthNotice('');
+      setResetSuccess(true);
+    } catch (err) {
+      setError(err.message || 'تعذر تعيين كلمة المرور الجديدة.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const modalTitle =
-    mode === 'forgot'
-      ? 'استعادة كلمة المرور'
-      : 'أهلاً بك في بن عبدالقادر';
+    mode === 'reset'
+      ? 'تعيين كلمة مرور جديدة'
+      : mode === 'forgot'
+        ? 'استعادة كلمة المرور'
+        : 'أهلاً بك في بن عبدالقادر';
 
   return (
     <>
@@ -326,6 +388,18 @@ export const AuthModal = () => {
               type="button"
               className="btn btn-outline"
               style={{ width: '100%', marginTop: '8px', padding: '10px' }}
+              onClick={() => {
+                if (forgotEmail.trim()) setResetEmail(forgotEmail.trim());
+                switchMode('reset');
+              }}
+            >
+              لديّ الرمز — تعيين كلمة مرور جديدة
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ width: '100%', marginTop: '8px', padding: '10px' }}
               onClick={() => switchMode('login')}
             >
               <ArrowRight size={15} />
@@ -341,17 +415,152 @@ export const AuthModal = () => {
             <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', marginBottom: '16px', lineHeight: 1.6 }}>
               {forgotMessage || (
                 <>
-                  تم إرسال تعليمات إعادة تعيين كلمة المرور إلى <strong>{forgotEmail}</strong>. افتح الرسالة واتبع الرابط الموجود بها.
+                  تم إرسال تعليمات إعادة تعيين كلمة المرور إلى <strong>{forgotEmail}</strong>. افتح الرسالة واتبع الرابط الموجود بها أو أدخل الرمز لتعيين كلمة مرور جديدة.
                 </>
               )}
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%', padding: '11px' }}
+                onClick={() => {
+                  if (forgotEmail.trim()) setResetEmail(forgotEmail.trim());
+                  switchMode('reset');
+                }}
+              >
+                <KeyRound size={15} />
+                إدخال الرمز وكلمة المرور الجديدة
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ width: '100%', padding: '10px' }}
+                onClick={() => switchMode('login')}
+              >
+                العودة لتسجيل الدخول
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ===== تعيين كلمة مرور جديدة ===== */}
+        {mode === 'reset' && !resetSuccess && (
+          <form onSubmit={handleResetPassword}>
+            <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', marginBottom: '14px', lineHeight: 1.6 }}>
+              أدخل بريدك الإلكتروني والرمز المرسل إليك، ثم اختر كلمة المرور الجديدة.
+            </p>
+
+            <div className="form-group">
+              <label htmlFor="rse">البريد الإلكتروني</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="rse"
+                  type="email"
+                  placeholder="example@email.com"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  style={{ paddingLeft: '38px' }}
+                  autoComplete="email"
+                  required
+                />
+                <Mail size={18} style={{ position: 'absolute', left: '12px', top: '13px', color: 'var(--ink-muted)' }} />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="rst">رمز التحقق (Token)</label>
+              <input
+                id="rst"
+                type="text"
+                placeholder="انسخ الرمز من رسالة البريد الإلكتروني"
+                value={resetToken}
+                onChange={(e) => setResetToken(e.target.value)}
+                dir="ltr"
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="rsp">كلمة المرور الجديدة</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="rsp"
+                  type={showResetPw ? 'text' : 'password'}
+                  placeholder="••••••••"
+                  value={resetNewPw}
+                  onChange={(e) => setResetNewPw(e.target.value)}
+                  style={{ paddingLeft: '40px' }}
+                  autoComplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowResetPw((v) => !v)}
+                  style={lockToggleStyle(showResetPw)}
+                  aria-label={showResetPw ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                >
+                  {showResetPw ? <Unlock size={18} /> : <Lock size={18} />}
+                </button>
+              </div>
+              <small style={{ color: 'var(--ink-muted)', fontSize: '11px', marginTop: '4px', display: 'block' }}>
+                8 حروف على الأقل، حرف كبير وصغير ورقم ورمز خاص
+              </small>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="rsc">تأكيد كلمة المرور الجديدة</label>
+              <input
+                id="rsc"
+                type={showResetPw ? 'text' : 'password'}
+                placeholder="••••••••"
+                value={resetConfirmPw}
+                onChange={(e) => setResetConfirmPw(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              style={{ width: '100%', marginTop: '8px', padding: '12px' }}
+              disabled={isBusy}
+            >
+              <KeyRound size={16} />
+              {isBusy ? 'جاري التحديث...' : 'حفظ كلمة المرور الجديدة'}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ width: '100%', marginTop: '8px', padding: '10px' }}
+              onClick={() => switchMode('login')}
+            >
+              <ArrowRight size={15} />
+              العودة لتسجيل الدخول
+            </button>
+          </form>
+        )}
+
+        {mode === 'reset' && resetSuccess && (
+          <div style={{ textAlign: 'center', padding: '16px 0' }}>
+            <CheckCircle size={46} style={{ color: '#16a34a', marginBottom: '12px', marginInline: 'auto' }} />
+            <h4 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '8px' }}>تم تغيير كلمة المرور!</h4>
+            <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', marginBottom: '16px', lineHeight: 1.6 }}>
+              تم تحديث كلمة المرور لحساب <strong>{resetEmail}</strong> بنجاح. يمكنك تسجيل الدخول الآن.
             </p>
             <button
               type="button"
               className="btn btn-primary"
               style={{ width: '100%', padding: '11px' }}
-              onClick={() => switchMode('login')}
+              onClick={() => {
+                setLoginEmail(resetEmail);
+                setLoginPw('');
+                switchMode('login');
+              }}
             >
-              العودة لتسجيل الدخول
+              تسجيل الدخول الآن
             </button>
           </div>
         )}

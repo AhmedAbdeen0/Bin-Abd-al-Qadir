@@ -1399,6 +1399,40 @@ export const api = {
     }
 
     let message = 'إذا كان البريد الإلكتروني مسجلًا، فستصلك رسالة لإعادة تعيين كلمة المرور.';
+    let resetToken = '';
+    try {
+      const data = JSON.parse(text);
+      if (data?.message) message = data.message;
+      resetToken = String(data?.token || data?.resetToken || '').trim();
+    } catch {
+      if (text.trim()) message = text.trim();
+    }
+    return { message, email: cleanEmail, token: resetToken };
+  },
+
+  async resetPassword(email, token, newPassword) {
+    const cleanEmail = (email || '').trim();
+    const cleanToken = String(token || '').trim();
+    if (!EMAIL_PATTERN.test(cleanEmail)) throw new Error('اكتب بريد إلكتروني حقيقي.');
+    if (!cleanToken) throw new Error('أدخل رمز التحقق (Token) المرسل إلى بريدك الإلكتروني.');
+    if (!PASSWORD_PATTERN.test(newPassword || '')) throw new Error(PASSWORD_HINT);
+
+    const res = await fetch(`${API_BASE}/api/Authentication/ResetPassword`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: cleanEmail,
+        token: cleanToken,
+        newPassword,
+      }),
+    });
+
+    const text = await res.text().catch(() => '');
+    if (!res.ok) {
+      throw new Error(arabicApiError(text, 'تعذر تغيير كلمة المرور. تأكد من صحة الرمز أو اطلب رابطاً جديداً.'));
+    }
+
+    let message = 'تم تغيير كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.';
     try {
       const data = JSON.parse(text);
       if (data?.message) message = data.message;
