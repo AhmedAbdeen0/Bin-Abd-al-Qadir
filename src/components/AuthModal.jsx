@@ -388,18 +388,6 @@ export const AuthModal = () => {
               type="button"
               className="btn btn-outline"
               style={{ width: '100%', marginTop: '8px', padding: '10px' }}
-              onClick={() => {
-                if (forgotEmail.trim()) setResetEmail(forgotEmail.trim());
-                switchMode('reset');
-              }}
-            >
-              لديّ الرمز — تعيين كلمة مرور جديدة
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-outline"
-              style={{ width: '100%', marginTop: '8px', padding: '10px' }}
               onClick={() => switchMode('login')}
             >
               <ArrowRight size={15} />
