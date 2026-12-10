@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { LOGO } from '../assets/logo';
 import { ShoppingBag, Check, Heart } from 'lucide-react';
@@ -35,13 +36,19 @@ export const ProductCard = ({ product, index = 0 }) => {
   };
 
   const beansList = product.beans && product.beans.length > 0 ? product.beans : [];
+  const favorited = isFavorite(product.id);
 
   return (
-    <article
+    <motion.article
       className={`product-card ${isUnavailable ? 'is-unavailable' : ''}`}
       data-category={product.cat}
-      style={{
-        animationDelay: `${Math.min(index, 8) * 55}ms`,
+      initial={{ opacity: 0, y: 20, scale: 0.98 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true, amount: 0.06 }}
+      transition={{
+        duration: 0.44,
+        delay: Math.min(index % 4, 4) * 0.055,
+        ease: [0.16, 1, 0.3, 1],
       }}
     >
       <div
@@ -53,19 +60,22 @@ export const ProductCard = ({ product, index = 0 }) => {
         aria-label={`عرض تفاصيل ${product.name}`}
         style={{ cursor: 'pointer' }}
       >
-        <button
+        <motion.button
           type="button"
-          className={`product-fav-btn ${isFavorite(product.id) ? 'is-fav' : ''}`}
+          className={`product-fav-btn ${favorited ? 'is-fav' : ''}`}
+          whileTap={{ scale: 0.78 }}
+          animate={favorited ? { scale: [1, 1.24, 1] } : { scale: 1 }}
+          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
           onClick={(e) => {
             e.stopPropagation();
             toggleFavorite(product.id, product.name);
           }}
-          aria-label={isFavorite(product.id) ? `إزالة ${product.name} من المفضلة` : `إضافة ${product.name} للمفضلة`}
-          aria-pressed={isFavorite(product.id)}
-          title={isFavorite(product.id) ? 'إزالة من المفضلة' : 'أضف للمفضلة'}
+          aria-label={favorited ? `إزالة ${product.name} من المفضلة` : `إضافة ${product.name} للمفضلة`}
+          aria-pressed={favorited}
+          title={favorited ? 'إزالة من المفضلة' : 'أضف للمفضلة'}
         >
-          <Heart size={16} fill={isFavorite(product.id) ? 'currentColor' : 'none'} />
-        </button>
+          <Heart size={16} fill={favorited ? 'currentColor' : 'none'} />
+        </motion.button>
         {isUnavailable && (
           <span className="product-unavailable-badge">غير متوفر</span>
         )}
@@ -140,15 +150,16 @@ export const ProductCard = ({ product, index = 0 }) => {
         <span className="roast-label">تحميص:</span>
         <div className="roast-pills">
           {(roastLevels || ['فاتح', 'وسط', 'غامق']).map((r) => (
-            <button
+            <motion.button
               key={r}
               type="button"
               disabled={isUnavailable}
+              whileTap={!isUnavailable ? { scale: 0.94 } : undefined}
               className={`roast-pill ${roastLevel === r ? 'active' : ''}`}
               onClick={() => setRoastLevel(r)}
             >
               {r}
-            </button>
+            </motion.button>
           ))}
         </div>
       </div>
@@ -171,10 +182,11 @@ export const ProductCard = ({ product, index = 0 }) => {
         </select>
       </div>
 
-      <button
+      <motion.button
         className={`btn btn-add-cart ${isJustAdded ? 'added' : ''}`}
         onClick={handleAdd}
         disabled={isUnavailable || calculatedPrice <= 0}
+        whileTap={!isUnavailable && calculatedPrice > 0 ? { scale: 0.96 } : undefined}
       >
         {isUnavailable ? (
           <span>غير متوفر حالياً</span>
@@ -189,7 +201,7 @@ export const ProductCard = ({ product, index = 0 }) => {
             أضف إلى السلة
           </>
         )}
-      </button>
-    </article>
+      </motion.button>
+    </motion.article>
   );
 };

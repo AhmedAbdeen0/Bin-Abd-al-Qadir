@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { toCategoryId } from '../services/api';
 
@@ -62,13 +63,14 @@ export const CategoryNav = () => {
     <nav id="category-nav-anchor" className="category-nav-bar" aria-label="أقسام منيو بن عبدالقادر">
       <div className="container" style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '0' }}>
         {allNavItems.map((item) => (
-          <button
+          <motion.button
             key={item.id}
+            whileTap={{ scale: 0.95 }}
             className={`cat-nav-btn ${resolvedActive === item.title ? 'active' : ''}`}
             onClick={() => scrollToCategory(item)}
           >
             {item.title}
-          </button>
+          </motion.button>
         ))}
       </div>
     </nav>

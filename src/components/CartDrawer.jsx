@@ -1,4 +1,5 @@
 import React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { formatMoney } from '../services/api';
 import { LOGO } from '../assets/logo';
@@ -106,63 +107,73 @@ export const CartDrawer = () => {
               <p style={{ fontSize: '14px' }}>تفضل باختيار توليفة البن المفضلة لديك وأضفها إلى السلة</p>
             </div>
           ) : (
-            cart.map((item) => (
-              <div key={item.key} className="cart-item">
-                <img
-                  src={resolveThumb(item)}
-                  alt={item.name}
-                  className="cart-item-thumb"
-                  onError={(e) => {
-                    if (e.currentTarget.src !== LOGO) e.currentTarget.src = LOGO;
-                  }}
-                />
-                <div className="cart-item-info">
-                  <h4 className="cart-item-title">{item.name}</h4>
-                  <div className="cart-item-meta">
-                    {[item.variant, item.roast ? `تحميص ${item.roast}` : '', item.grind || '', item.weight]
-                      .filter(Boolean)
-                      .join(' • ')}
-                  </div>
-                  <div className="cart-item-price">
-                    <span dir="ltr">{formatMoney(item.price * item.qty)}</span> ج.م{' '}
-                    {item.qty > 1 && (
-                      <small style={{ color: 'var(--ink-muted)', fontWeight: 500 }}>
-                        (<span dir="ltr">{formatMoney(item.price)}</span> ج/قطعة)
-                      </small>
-                    )}
-                  </div>
-                </div>
-
-                {/* Quantity Controls */}
-                <div className="qty-control">
-                  <button
-                    className="qty-btn"
-                    onClick={() => updateCartQty(item.key, -1)}
-                    aria-label="تقليل الكمية"
-                  >
-                    <Minus size={13} />
-                  </button>
-                  <span className="qty-value">{item.qty}</span>
-                  <button
-                    className="qty-btn"
-                    onClick={() => updateCartQty(item.key, 1)}
-                    aria-label="زيادة الكمية"
-                  >
-                    <Plus size={13} />
-                  </button>
-                </div>
-
-                {/* Delete button */}
-                <button
-                  onClick={() => removeFromCart(item.key)}
-                  className="btn-icon"
-                  style={{ width: '32px', height: '32px', color: '#dc2626', flexShrink: 0 }}
-                  title="حذف من السلة"
+            <AnimatePresence initial={false}>
+              {cart.map((item) => (
+                <motion.div
+                  key={item.key}
+                  layout
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: 28, transition: { duration: 0.18 } }}
+                  transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                  className="cart-item"
                 >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))
+                  <img
+                    src={resolveThumb(item)}
+                    alt={item.name}
+                    className="cart-item-thumb"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== LOGO) e.currentTarget.src = LOGO;
+                    }}
+                  />
+                  <div className="cart-item-info">
+                    <h4 className="cart-item-title">{item.name}</h4>
+                    <div className="cart-item-meta">
+                      {[item.variant, item.roast ? `تحميص ${item.roast}` : '', item.grind || '', item.weight]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </div>
+                    <div className="cart-item-price">
+                      <span dir="ltr">{formatMoney(item.price * item.qty)}</span> ج.م{' '}
+                      {item.qty > 1 && (
+                        <small style={{ color: 'var(--ink-muted)', fontWeight: 500 }}>
+                          (<span dir="ltr">{formatMoney(item.price)}</span> ج/قطعة)
+                        </small>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Quantity Controls */}
+                  <div className="qty-control">
+                    <button
+                      className="qty-btn"
+                      onClick={() => updateCartQty(item.key, -1)}
+                      aria-label="تقليل الكمية"
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <span className="qty-value">{item.qty}</span>
+                    <button
+                      className="qty-btn"
+                      onClick={() => updateCartQty(item.key, 1)}
+                      aria-label="زيادة الكمية"
+                    >
+                      <Plus size={13} />
+                    </button>
+                  </div>
+
+                  {/* Delete button */}
+                  <button
+                    onClick={() => removeFromCart(item.key)}
+                    className="btn-icon"
+                    style={{ width: '32px', height: '32px', color: '#dc2626', flexShrink: 0 }}
+                    title="حذف من السلة"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </motion.div>
+              ))}
+            </AnimatePresence>
           )}
         </div>
 
@@ -208,15 +219,16 @@ export const CartDrawer = () => {
                     overflow: 'hidden',
                   }}
                 >
-                  <div
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${progressPct}%` }}
+                    transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
                     style={{
-                      width: `${progressPct}%`,
                       height: '100%',
                       borderRadius: '99px',
                       background: remainingForFree === 0
                         ? '#16a34a'
                         : 'linear-gradient(90deg, #c97a2b, #f5b168)',
-                      transition: 'width 0.35s ease',
                     }}
                   />
                 </div>
