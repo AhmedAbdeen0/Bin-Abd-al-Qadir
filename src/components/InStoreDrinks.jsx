@@ -62,10 +62,18 @@ export const InStoreDrinks = () => {
 
       <div className="in-store-card">
         {inStoreDrinks.map((drink, idx) => (
-          <div
+          <motion.div
             key={drink.id || idx}
             className="drink-row"
-            style={{ animationDelay: `${idx * 65}ms` }}
+            initial={{ opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{
+              duration: 0.35,
+              delay: Math.min(idx, 8) * 0.05,
+              ease: [0.16, 1, 0.3, 1],
+            }}
+            whileHover={{ x: -4 }}
           >
             <span className="drink-name">
               <Coffee size={16} color="#c97a2b" style={{ marginLeft: '8px', verticalAlign: 'middle' }} />
@@ -74,7 +82,7 @@ export const InStoreDrinks = () => {
             <span className="drink-price">
               <span dir="ltr">{formatMoney(drink.price)}</span> ج.م
             </span>
-          </div>
+          </motion.div>
         ))}
       </div>
     </section>

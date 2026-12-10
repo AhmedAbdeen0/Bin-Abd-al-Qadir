@@ -39,8 +39,19 @@ export const Hero = () => {
 
   return (
     <section className="hero-section">
+      <div className="hero-embers" aria-hidden="true">
+        <span className="hero-ember" />
+        <span className="hero-ember" />
+        <span className="hero-ember" />
+        <span className="hero-ember" />
+      </div>
       <div className="container">
         <div className="hero-logo-stage">
+          <div className="hero-steam-wrap" aria-hidden="true">
+            <span className="hero-steam" />
+            <span className="hero-steam" />
+            <span className="hero-steam" />
+          </div>
           <motion.div
             className="hero-logo-box"
             initial={{ opacity: 0, scale: 0.88 }}

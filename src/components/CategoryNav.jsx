@@ -62,16 +62,26 @@ export const CategoryNav = () => {
   return (
     <nav id="category-nav-anchor" className="category-nav-bar" aria-label="أقسام منيو بن عبدالقادر">
       <div className="container" style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '0' }}>
-        {allNavItems.map((item) => (
-          <motion.button
-            key={item.id}
-            whileTap={{ scale: 0.95 }}
-            className={`cat-nav-btn ${resolvedActive === item.title ? 'active' : ''}`}
-            onClick={() => scrollToCategory(item)}
-          >
-            {item.title}
-          </motion.button>
-        ))}
+        {allNavItems.map((item) => {
+          const isActive = resolvedActive === item.title;
+          return (
+            <motion.button
+              key={item.id}
+              whileTap={{ scale: 0.95 }}
+              className={`cat-nav-btn cat-nav-pill-btn ${isActive ? 'active' : ''}`}
+              onClick={() => scrollToCategory(item)}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="activeCategoryPill"
+                  className="cat-nav-active-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                />
+              )}
+              <span style={{ position: 'relative', zIndex: 1 }}>{item.title}</span>
+            </motion.button>
+          );
+        })}
       </div>
     </nav>
   );
