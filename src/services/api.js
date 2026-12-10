@@ -57,32 +57,42 @@ export const DELIVERY_ZONES = [
   { name: 'استلام من الفرع (مجاناً)', fee: 0 },
 ];
 
-export const normalizeDeliveryZones = (rawZones) => {
+export const normalizeDeliveryZones = (rawZones, fallbackToDefaults = true) => {
   if (!Array.isArray(rawZones) || rawZones.length === 0) {
-    return DELIVERY_ZONES.map((z) => ({ ...z }));
+    return fallbackToDefaults ? DELIVERY_ZONES.map((z) => ({ ...z })) : [];
   }
   const seen = new Set();
   const normalized = [];
   for (const item of rawZones) {
-    const name = String(item?.name || '').trim();
-    const parsedFee = Number(item?.fee);
-    if (!name || seen.has(name) || !Number.isFinite(parsedFee) || parsedFee < 0) continue;
-    seen.add(name);
-    normalized.push({ name, fee: roundMoney(parsedFee) });
+    const id = String(item?.id || '').trim();
+    const name = String(item?.name ?? item?.areaSpace ?? '').trim();
+    const parsedFee = Number(item?.fee ?? item?.price);
+    const dedupeKey = name.toLowerCase();
+    if (!name || seen.has(dedupeKey) || !Number.isFinite(parsedFee) || parsedFee < 0) continue;
+    seen.add(dedupeKey);
+    normalized.push({
+      ...(id ? { id } : {}),
+      name,
+      fee: roundMoney(parsedFee),
+    });
   }
-  return normalized.length > 0 ? normalized : DELIVERY_ZONES.map((z) => ({ ...z }));
+  if (normalized.length > 0) return normalized;
+  return fallbackToDefaults ? DELIVERY_ZONES.map((z) => ({ ...z })) : [];
 };
 
-export const normalizeShippingSettings = (raw) => {
+export const normalizeShippingSettings = (raw, { allowEmptyZones = false } = {}) => {
   const enabled = raw?.freeShippingEnabled !== false;
   const parsed = Number(raw?.freeShippingThreshold);
   const threshold = Number.isFinite(parsed) && parsed >= 0
     ? roundMoney(parsed)
     : FREE_SHIPPING_THRESHOLD;
+  const hasExplicitEmpty = allowEmptyZones && Array.isArray(raw?.deliveryZones) && raw.deliveryZones.length === 0;
   return {
     freeShippingEnabled: enabled,
     freeShippingThreshold: threshold,
-    deliveryZones: normalizeDeliveryZones(raw?.deliveryZones),
+    deliveryZones: hasExplicitEmpty
+      ? []
+      : normalizeDeliveryZones(raw?.deliveryZones, !allowEmptyZones),
   };
 };
 
@@ -620,8 +630,13 @@ export const enrichOrdersWithProducts = (orders = [], products = []) =>
 const mapOrderDto = (o, idx = 0, products = []) => {
   const fullAddr = String(o.address || '').trim();
   const sepIdx = fullAddr.indexOf(' - ');
-  const gov = sepIdx >= 0 ? fullAddr.slice(0, sepIdx).trim() : fullAddr;
-  const addr = sepIdx >= 0 ? fullAddr.slice(sepIdx + 3).trim() : '';
+  const govFromAddr = sepIdx >= 0 ? fullAddr.slice(0, sepIdx).trim() : '';
+  const addrFromAddr = sepIdx >= 0 ? fullAddr.slice(sepIdx + 3).trim() : fullAddr;
+  const backendArea = String(o.areaSpace || '').trim();
+  const gov = backendArea || govFromAddr || (sepIdx < 0 ? fullAddr : '');
+  const addr = sepIdx >= 0
+    ? (backendArea && govFromAddr && govFromAddr !== backendArea ? fullAddr : addrFromAddr)
+    : (backendArea ? fullAddr : '');
 
   const explicitCustomerName = [
     o.customerName,
@@ -941,6 +956,7 @@ export const api = {
       const normalizedPhone = normalizeDigits(orderData.phone).replace(/\D/g, '');
       const deliveryPrice = roundMoney(Number(orderData.shippingFee) || 0);
       const payload = {
+        ...(isUUID(orderData.deliveryId) ? { deliveryId: orderData.deliveryId } : {}),
         phoneNumber:   normalizedPhone || orderData.phone,
         address:       `${orderData.gov ? orderData.gov + ' - ' : ''}${orderData.addr || ''}`,
         description:   orderData.note || '',
@@ -982,6 +998,7 @@ export const api = {
         t: Date.now(),
         status: 'جديد',
         ...orderData,
+        gov: String(created?.areaSpace || '').trim() || orderData.gov,
         phone: payload.phoneNumber,
         subtotal: resolvedSubTotal,
         shippingFee: resolvedDelivery,
@@ -1170,28 +1187,128 @@ export const api = {
   },
 
   // --------------------------------------------------------------------------
-  // 5c. إعدادات التوصيل المجاني — localStorage (في انتظار دعم الباك إند)
+  // 5c. مناطق التوصيل (/api/Delivery) وإعدادات التوصيل المجاني (localStorage)
   // --------------------------------------------------------------------------
+  async getDeliveryZones() {
+    try {
+      const res = await fetchWithRetry(`${API_BASE}/api/Delivery`);
+      if (!res?.ok) return { ok: false, zones: [] };
+      const list = await res.json().catch(() => null);
+      if (!Array.isArray(list)) return { ok: false, zones: [] };
+      return { ok: true, zones: normalizeDeliveryZones(list, false) };
+    } catch {
+      return { ok: false, zones: [] };
+    }
+  },
+
+  async createDeliveryZone(zone) {
+    const cleanName = String(zone?.name ?? zone?.areaSpace ?? '').trim();
+    const numFee = Number(zone?.fee ?? zone?.price);
+    if (!cleanName) throw new Error('اكتب اسم المركز أو المنطقة');
+    if (!Number.isFinite(numFee) || numFee < 0) throw new Error('اكتب سعر توصيل صحيح (0 أو أكبر)');
+
+    const res = await fetch(`${API_BASE}/api/Delivery`, {
+      method: 'POST',
+      headers: withAdminAuth({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        areaSpace: cleanName,
+        price: roundMoney(numFee),
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(arabicApiError(errText, 'فشل إضافة مركز التوصيل في السيرفر'));
+    }
+    const created = await res.json().catch(() => null);
+    return {
+      ...(created?.id ? { id: created.id } : {}),
+      name: String(created?.areaSpace || cleanName).trim(),
+      fee: roundMoney(created?.price ?? numFee),
+    };
+  },
+
+  async updateDeliveryZone(zone) {
+    const id = String(zone?.id || '').trim();
+    const cleanName = String(zone?.name ?? zone?.areaSpace ?? '').trim();
+    const numFee = Number(zone?.fee ?? zone?.price);
+    if (!isUUID(id)) throw new Error('معرف منطقة التوصيل غير صالح');
+    if (!cleanName) throw new Error('اكتب اسم المركز أو المنطقة');
+    if (!Number.isFinite(numFee) || numFee < 0) throw new Error('اكتب سعر توصيل صحيح (0 أو أكبر)');
+
+    const res = await fetch(`${API_BASE}/api/Delivery`, {
+      method: 'PUT',
+      headers: withAdminAuth({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        id,
+        areaSpace: cleanName,
+        price: roundMoney(numFee),
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(arabicApiError(errText, 'فشل تحديث سعر المركز في السيرفر'));
+    }
+    const updated = await res.json().catch(() => null);
+    return {
+      id: updated?.id || id,
+      name: String(updated?.areaSpace || cleanName).trim(),
+      fee: roundMoney(updated?.price ?? numFee),
+    };
+  },
+
+  async deleteDeliveryZone(id) {
+    if (!isUUID(id)) return { success: false };
+    const res = await fetch(`${API_BASE}/api/Delivery?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: withAdminAuth(),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(arabicApiError(errText, 'فشل حذف مركز التوصيل من السيرفر (قد يكون مرتبطاً بطلبات سابقة)'));
+    }
+    return { success: true };
+  },
+
   getShippingSettingsSync() {
     return normalizeShippingSettings(getStored(SHIPPING_SETTINGS_KEY, null));
   },
 
   async getShippingSettings() {
-    return this.getShippingSettingsSync();
+    const localRaw = getStored(SHIPPING_SETTINGS_KEY, null);
+    const localSettings = normalizeShippingSettings(localRaw);
+    const remote = await this.getDeliveryZones();
+    if (remote.ok) {
+      const merged = normalizeShippingSettings(
+        {
+          ...localSettings,
+          deliveryZones: remote.zones,
+        },
+        { allowEmptyZones: true }
+      );
+      setStored(SHIPPING_SETTINGS_KEY, merged);
+      return merged;
+    }
+    return localSettings;
   },
 
   async saveShippingSettings(settings) {
-    const clean = normalizeShippingSettings(settings);
+    const clean = normalizeShippingSettings(settings, {
+      allowEmptyZones: Array.isArray(settings?.deliveryZones) && settings.deliveryZones.length === 0,
+    });
     setStored(SHIPPING_SETTINGS_KEY, clean);
     return clean;
   },
 
   async resetShippingSettings() {
-    const defaults = normalizeShippingSettings({
-      freeShippingEnabled: true,
-      freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
-      deliveryZones: DELIVERY_ZONES,
-    });
+    const current = this.getShippingSettingsSync();
+    const defaults = normalizeShippingSettings(
+      {
+        freeShippingEnabled: true,
+        freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+        deliveryZones: current.deliveryZones,
+      },
+      { allowEmptyZones: Array.isArray(current.deliveryZones) && current.deliveryZones.length === 0 }
+    );
     setStored(SHIPPING_SETTINGS_KEY, defaults);
     return defaults;
   },

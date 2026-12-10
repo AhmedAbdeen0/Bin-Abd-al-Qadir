@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import {
+  DELIVERY_ZONES,
   getDeliveryFee,
   formatMoney,
   normalizeDigits,
@@ -25,12 +26,17 @@ export const CheckoutModal = () => {
 
   const zones = Array.isArray(deliveryZones) && deliveryZones.length > 0
     ? deliveryZones
-    : [{ name: 'مدينة سوهاج', fee: 25 }];
+    : DELIVERY_ZONES;
   const defaultZoneName = zones[0].name;
 
   const normalizeSavedGov = (savedGov) => {
-    if (!savedGov || savedGov === 'سوهاج') return defaultZoneName;
-    return savedGov;
+    if (!savedGov) return defaultZoneName;
+    if (zones.some((z) => z.name === savedGov)) return savedGov;
+    if (savedGov === 'سوهاج') {
+      const sohagMatch = zones.find((z) => /سوهاج|sohag/i.test(z.name));
+      return sohagMatch ? sohagMatch.name : defaultZoneName;
+    }
+    return defaultZoneName;
   };
 
   const initialCustomerName = savedAddress?.name || (customer?.name && customer.name !== 'عميل' ? customer.name : '');
@@ -52,6 +58,13 @@ export const CheckoutModal = () => {
   const finalTotal = cartTotal + shippingFee;
   const remainingForFree = hasFreeShipping ? Math.max(0, freeShippingThreshold - cartTotal) : null;
   const hasCustomSavedGov = gov && !zones.some((z) => z.name === gov);
+
+  useEffect(() => {
+    if (zones.length === 0) return;
+    if (!zones.some((z) => z.name === gov)) {
+      setGov(normalizeSavedGov(savedAddress?.gov));
+    }
+  }, [zones, gov, savedAddress?.gov]);
 
   useEffect(() => {
     if (!isCheckoutOpen) return;
@@ -110,10 +123,12 @@ export const CheckoutModal = () => {
 
     setIsSubmitting(true);
     try {
+      const selectedZone = zones.find((z) => z.name === trimmedGov);
       const order = await placeOrder({
         name: trimmedName,
         phone: trimmedPhone,
         gov: trimmedGov,
+        deliveryId: selectedZone?.id || '',
         addr: trimmedAddr,
         note: note.trim(),
         shippingFee,

@@ -5,6 +5,7 @@ import {
   ROAST_LEVELS,
   GRIND_TYPES,
   DEFAULT_GRIND,
+  DELIVERY_ZONES,
   FREE_SHIPPING_THRESHOLD,
   getEffectiveFreeShippingThreshold,
   IN_STORE_DRINKS,
@@ -804,8 +805,104 @@ export const StoreProvider = ({ children }) => {
   const resetShippingSettings = async () => {
     const defaults = await api.resetShippingSettings();
     setShippingSettings(defaults);
-    showToast(`تمت استعادة إعدادات التوصيل الافتراضية (${FREE_SHIPPING_THRESHOLD} ج.م)`);
+    showToast(`تمت استعادة حد التوصيل المجاني الافتراضي (${FREE_SHIPPING_THRESHOLD} ج.م)`);
     return defaults;
+  };
+
+  const applyZonesToSettings = async (zones) => {
+    const current = api.getShippingSettingsSync();
+    const saved = await api.saveShippingSettings({
+      freeShippingEnabled: current.freeShippingEnabled,
+      freeShippingThreshold: current.freeShippingThreshold,
+      deliveryZones: zones,
+    });
+    setShippingSettings(saved);
+    return saved.deliveryZones;
+  };
+
+  const refreshDeliveryZones = async () => {
+    const remote = await api.getDeliveryZones();
+    if (!remote.ok) return null;
+    return await applyZonesToSettings(remote.zones);
+  };
+
+  const addDeliveryZone = async ({ name, fee }) => {
+    const created = await api.createDeliveryZone({ name, fee });
+    const remote = await api.getDeliveryZones();
+    if (remote.ok) {
+      await applyZonesToSettings(remote.zones);
+    } else {
+      const current = Array.isArray(deliveryZones) ? deliveryZones : [];
+      await applyZonesToSettings([...current, created]);
+    }
+    showToast(`تمت إضافة "${created.name}" وحفظها على السيرفر`);
+    return created;
+  };
+
+  const saveDeliveryZones = async (cleanedZones) => {
+    const currentZones = Array.isArray(deliveryZones) ? deliveryZones : [];
+    const byId = new Map(currentZones.filter((z) => z.id).map((z) => [z.id, z]));
+    let changedCount = 0;
+
+    try {
+      for (const item of cleanedZones) {
+        const existing = item.id ? byId.get(item.id) : null;
+        if (existing) {
+          if (existing.name !== item.name || Number(existing.fee) !== Number(item.fee)) {
+            await api.updateDeliveryZone(item);
+            changedCount++;
+          }
+        } else {
+          await api.createDeliveryZone(item);
+          changedCount++;
+        }
+      }
+    } finally {
+      const remote = await api.getDeliveryZones();
+      if (remote.ok) {
+        await applyZonesToSettings(remote.zones);
+      }
+    }
+
+    showToast(changedCount > 0 ? 'تم حفظ أسعار المراكز على السيرفر' : 'لا توجد تعديلات لحفظها');
+  };
+
+  const deleteDeliveryZone = async (zone) => {
+    if (zone?.id) {
+      await api.deleteDeliveryZone(zone.id);
+    }
+    const remote = await api.getDeliveryZones();
+    if (remote.ok) {
+      await applyZonesToSettings(remote.zones);
+    } else {
+      const current = Array.isArray(deliveryZones) ? deliveryZones : [];
+      await applyZonesToSettings(
+        current.filter((z) => (zone?.id ? z.id !== zone.id : z.name !== zone?.name))
+      );
+    }
+    showToast(`تم حذف "${zone?.name || 'المركز'}"`);
+  };
+
+  const seedDefaultDeliveryZones = async () => {
+    const currentNames = new Set((deliveryZones || []).map((z) => String(z.name || '').trim().toLowerCase()));
+    const missing = DELIVERY_ZONES.filter((z) => !currentNames.has(z.name.trim().toLowerCase()));
+    if (missing.length === 0) {
+      showToast('جميع المراكز الافتراضية موجودة بالفعل');
+      return deliveryZones;
+    }
+
+    try {
+      for (const z of missing) {
+        await api.createDeliveryZone(z);
+      }
+    } finally {
+      const remote = await api.getDeliveryZones();
+      if (remote.ok) {
+        await applyZonesToSettings(remote.zones);
+      }
+    }
+
+    showToast(`تمت إضافة ${missing.length} مركز افتراضي على السيرفر`);
   };
 
   // Submit Order (from Customer checkout)
@@ -987,6 +1084,11 @@ export const StoreProvider = ({ children }) => {
     resetInStoreDrinks,
     saveShippingSettings,
     resetShippingSettings,
+    refreshDeliveryZones,
+    addDeliveryZone,
+    saveDeliveryZones,
+    deleteDeliveryZone,
+    seedDefaultDeliveryZones,
 
     // Actions
     placeOrder,

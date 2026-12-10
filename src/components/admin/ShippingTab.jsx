@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../context/StoreContext';
-import { FREE_SHIPPING_THRESHOLD, formatMoney } from '../../services/api';
-import { Truck, RotateCcw, Check, Info, Plus, Trash2, MapPin } from 'lucide-react';
+import { DELIVERY_ZONES, FREE_SHIPPING_THRESHOLD, formatMoney } from '../../services/api';
+import { Truck, RotateCcw, Check, Info, Plus, Trash2, MapPin, RefreshCw } from 'lucide-react';
 
 const PRESET_THRESHOLDS = [250, 500, 750, 1000];
 
@@ -11,6 +11,11 @@ export const ShippingTab = () => {
     deliveryZones,
     saveShippingSettings,
     resetShippingSettings,
+    refreshDeliveryZones,
+    addDeliveryZone,
+    saveDeliveryZones,
+    deleteDeliveryZone,
+    seedDefaultDeliveryZones,
     showToast,
   } = useStore();
 
@@ -19,18 +24,29 @@ export const ShippingTab = () => {
     String(shippingSettings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD)
   );
   const [zoneDrafts, setZoneDrafts] = useState(() =>
-    (deliveryZones || []).map((z) => ({ name: z.name, fee: String(z.fee) }))
+    (deliveryZones || []).map((z) => ({ id: z.id || '', name: z.name, fee: String(z.fee) }))
   );
   const [newZoneName, setNewZoneName] = useState('');
   const [newZoneFee, setNewZoneFee] = useState('');
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState(null);
   const [isSavingThreshold, setIsSavingThreshold] = useState(false);
+  const [isAddingZone, setIsAddingZone] = useState(false);
   const [isSavingZones, setIsSavingZones] = useState(false);
+  const [deletingIdx, setDeletingIdx] = useState(null);
+  const [isRefreshingZones, setIsRefreshingZones] = useState(false);
+  const [isSeedingDefaults, setIsSeedingDefaults] = useState(false);
+
+  const refreshRef = useRef(refreshDeliveryZones);
+  refreshRef.current = refreshDeliveryZones;
+
+  useEffect(() => {
+    refreshRef.current?.().catch(() => {});
+  }, []);
 
   useEffect(() => {
     setEnabled(shippingSettings?.freeShippingEnabled !== false);
     setThresholdInput(String(shippingSettings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD));
-    setZoneDrafts((deliveryZones || []).map((z) => ({ name: z.name, fee: String(z.fee) })));
+    setZoneDrafts((deliveryZones || []).map((z) => ({ id: z.id || '', name: z.name, fee: String(z.fee) })));
     setConfirmDeleteIdx(null);
   }, [shippingSettings, deliveryZones]);
 
@@ -77,12 +93,13 @@ export const ShippingTab = () => {
         showToast(`اكتب سعر توصيل صحيح للمركز "${cleanName}" (0 أو أكبر)`, 'error');
         return;
       }
-      if (seen.has(cleanName)) {
+      const dedupeKey = cleanName.toLowerCase();
+      if (seen.has(dedupeKey)) {
         showToast(`اسم المركز "${cleanName}" مكرر`, 'error');
         return;
       }
-      seen.add(cleanName);
-      cleaned.push({ name: cleanName, fee: numFee });
+      seen.add(dedupeKey);
+      cleaned.push({ ...(item.id ? { id: item.id } : {}), name: cleanName, fee: numFee });
     }
 
     if (cleaned.length === 0) {
@@ -92,7 +109,9 @@ export const ShippingTab = () => {
 
     setIsSavingZones(true);
     try {
-      await saveShippingSettings({ deliveryZones: cleaned });
+      await saveDeliveryZones(cleaned);
+    } catch (err) {
+      showToast(err?.message || 'تعذر حفظ أسعار المراكز في السيرفر', 'error');
     } finally {
       setIsSavingZones(false);
     }
@@ -111,18 +130,21 @@ export const ShippingTab = () => {
       showToast('اكتب سعر توصيل صحيح (0 أو أكبر)', 'error');
       return;
     }
-    if (zoneDrafts.some((z) => z.name.trim() === cleanName)) {
+    if (zoneDrafts.some((z) => z.name.trim().toLowerCase() === cleanName.toLowerCase())) {
       showToast('هذا المركز موجود بالفعل', 'error');
       return;
     }
 
-    const updated = [
-      ...zoneDrafts.map((z) => ({ name: z.name.trim(), fee: Math.max(0, Number(z.fee) || 0) })),
-      { name: cleanName, fee: numFee },
-    ];
-    await saveShippingSettings({ deliveryZones: updated });
-    setNewZoneName('');
-    setNewZoneFee('');
+    setIsAddingZone(true);
+    try {
+      await addDeliveryZone({ name: cleanName, fee: numFee });
+      setNewZoneName('');
+      setNewZoneFee('');
+    } catch (err) {
+      showToast(err?.message || 'تعذر إضافة المركز إلى السيرفر', 'error');
+    } finally {
+      setIsAddingZone(false);
+    }
   };
 
   const handleDeleteZone = async (indexToRemove) => {
@@ -131,16 +153,50 @@ export const ShippingTab = () => {
       setConfirmDeleteIdx(null);
       return;
     }
-    const updated = zoneDrafts
-      .filter((_, idx) => idx !== indexToRemove)
-      .map((z) => ({ name: z.name.trim(), fee: Math.max(0, Number(z.fee) || 0) }));
-    await saveShippingSettings({ deliveryZones: updated });
-    setConfirmDeleteIdx(null);
+    const target = zoneDrafts[indexToRemove];
+    setDeletingIdx(indexToRemove);
+    try {
+      await deleteDeliveryZone(target);
+      setConfirmDeleteIdx(null);
+    } catch (err) {
+      showToast(err?.message || 'تعذر حذف المركز من السيرفر', 'error');
+    } finally {
+      setDeletingIdx(null);
+    }
+  };
+
+  const handleRefreshZones = async () => {
+    setIsRefreshingZones(true);
+    try {
+      const zones = await refreshDeliveryZones();
+      if (zones) {
+        showToast('تم تحديث قائمة المراكز من السيرفر');
+      } else {
+        showToast('تعذر الاتصال بالسيرفر لتحديث المراكز', 'error');
+      }
+    } finally {
+      setIsRefreshingZones(false);
+    }
+  };
+
+  const handleSeedDefaults = async () => {
+    setIsSeedingDefaults(true);
+    try {
+      await seedDefaultDeliveryZones();
+    } catch (err) {
+      showToast(err?.message || 'تعذر إضافة بعض المراكز الافتراضية', 'error');
+    } finally {
+      setIsSeedingDefaults(false);
+    }
   };
 
   const handleReset = async () => {
     await resetShippingSettings();
   };
+
+  const hasMissingDefaults = DELIVERY_ZONES.some(
+    (def) => !zoneDrafts.some((z) => z.name.trim().toLowerCase() === def.name.trim().toLowerCase())
+  );
 
   const previewText = !enabled
     ? 'التوصيل المجاني متوقف حالياً (تُطبّق رسوم توصيل كل مركز، والاستلام من الفرع يظل مجانياً).'
@@ -185,7 +241,7 @@ export const ShippingTab = () => {
       >
         <Info size={18} color="var(--gold-primary)" style={{ flexShrink: 0, marginTop: '2px' }} />
         <span>
-          ملاحظة: يتم حفظ هذه الإعدادات حالياً في المتصفح (localStorage) على هذا الجهاز لعدم وجود Endpoint للإعدادات في السيرفر بعد. لتعميم التعديل على أجهزة كل العملاء، يلزم ربطه بـ Endpoint في الباك إند.
+          أسعار المراكز والمناطق مربوطة الآن بالسيرفر (<code>/api/Delivery</code>) وتظهر فوراً على أجهزة جميع العملاء. أما إعدادات حد التوصيل المجاني فلا تزال تُحفظ محلياً في المتصفح لعدم وجود Endpoint لها في الباك إند بعد.
         </span>
       </div>
 
@@ -307,9 +363,9 @@ export const ShippingTab = () => {
               required
             />
           </div>
-          <button type="submit" className="btn btn-primary" style={{ height: '42px' }}>
+          <button type="submit" className="btn btn-primary" style={{ height: '42px' }} disabled={isAddingZone}>
             <Plus size={16} />
-            إضافة
+            {isAddingZone ? 'جاري الإضافة...' : 'إضافة'}
           </button>
         </div>
       </form>
@@ -320,16 +376,42 @@ export const ShippingTab = () => {
           <h3 style={{ fontSize: '16px', fontWeight: 800 }}>
             ثالثاً: أسعار التوصيل حسب المركز ({zoneDrafts.length})
           </h3>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={isSavingZones}>
-            <Check size={15} />
-            <span>{isSavingZones ? 'جاري الحفظ...' : 'حفظ أسعار المراكز'}</span>
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={handleRefreshZones}
+              disabled={isRefreshingZones}
+            >
+              <RefreshCw size={14} />
+              <span>{isRefreshingZones ? 'جاري التحديث...' : 'تحديث'}</span>
+            </button>
+            {hasMissingDefaults && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleSeedDefaults}
+                disabled={isSeedingDefaults}
+              >
+                <Plus size={14} />
+                <span>{isSeedingDefaults ? 'جاري الإضافة...' : 'إضافة مراكز سوهاج الافتراضية'}</span>
+              </button>
+            )}
+            <button type="submit" className="btn btn-primary btn-sm" disabled={isSavingZones || zoneDrafts.length === 0}>
+              <Check size={15} />
+              <span>{isSavingZones ? 'جاري الحفظ...' : 'حفظ أسعار المراكز'}</span>
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {zoneDrafts.map((zone, idx) => (
+          {zoneDrafts.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '24px 12px', color: 'var(--ink-muted)', fontSize: '14px' }}>
+              لا توجد مراكز توصيل مسجلة على السيرفر حالياً. أضف مركزاً جديداً أو اضغط "إضافة مراكز سوهاج الافتراضية".
+            </div>
+          ) : zoneDrafts.map((zone, idx) => (
             <div
-              key={idx}
+              key={zone.id || `${zone.name}-${idx}`}
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
@@ -373,13 +455,15 @@ export const ShippingTab = () => {
                     className="btn btn-sm"
                     style={{ background: '#dc2626', color: '#fff' }}
                     onClick={() => handleDeleteZone(idx)}
+                    disabled={deletingIdx === idx}
                   >
-                    حذف
+                    {deletingIdx === idx ? '...' : 'حذف'}
                   </button>
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
                     onClick={() => setConfirmDeleteIdx(null)}
+                    disabled={deletingIdx === idx}
                   >
                     إلغاء
                   </button>
@@ -402,7 +486,7 @@ export const ShippingTab = () => {
         </div>
 
         <div style={{ marginTop: '16px' }}>
-          <button type="submit" className="btn btn-primary" disabled={isSavingZones}>
+          <button type="submit" className="btn btn-primary" disabled={isSavingZones || zoneDrafts.length === 0}>
             <Check size={16} />
             <span>{isSavingZones ? 'جاري الحفظ...' : 'حفظ أسعار المراكز'}</span>
           </button>
