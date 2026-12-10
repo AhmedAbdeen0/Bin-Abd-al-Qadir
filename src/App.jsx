@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { useStore } from './context/StoreContext';
 import { Header } from './components/Header';
@@ -35,11 +35,55 @@ export const App = () => {
     isFavorite,
     isAdmin,
     isAdminOpen,
+    isCartOpen,
+    setIsCartOpen,
+    isMenuOpen,
+    setIsMenuOpen,
+    isCheckoutOpen,
+    setIsCheckoutOpen,
+    isAuthOpen,
+    setIsAuthOpen,
+    isMyOrdersOpen,
+    setIsMyOrdersOpen,
+    isInquiryOpen,
+    setIsInquiryOpen,
+    quickViewProduct,
+    setQuickViewProduct,
     isLoading,
     refreshCatalog,
     searchQuery,
     setSearchQuery,
   } = useStore();
+
+  useEffect(() => {
+    const handleEscape = (e) => {
+      if (e.key !== 'Escape') return;
+      if (quickViewProduct) return setQuickViewProduct(null);
+      if (isCheckoutOpen) return setIsCheckoutOpen(false);
+      if (isMyOrdersOpen) return setIsMyOrdersOpen(false);
+      if (isAuthOpen) return setIsAuthOpen(false);
+      if (isInquiryOpen) return setIsInquiryOpen(false);
+      if (isCartOpen) return setIsCartOpen(false);
+      if (isMenuOpen) return setIsMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [
+    quickViewProduct,
+    isCheckoutOpen,
+    isMyOrdersOpen,
+    isAuthOpen,
+    isInquiryOpen,
+    isCartOpen,
+    isMenuOpen,
+    setQuickViewProduct,
+    setIsCheckoutOpen,
+    setIsMyOrdersOpen,
+    setIsAuthOpen,
+    setIsInquiryOpen,
+    setIsCartOpen,
+    setIsMenuOpen,
+  ]);
   const [sortBy, setSortBy] = useState('default'); // 'default' | 'price-asc' | 'price-desc'
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -361,7 +405,21 @@ export const App = () => {
 
       {/* Full Admin Management Portal (lazy-loaded only for signed-in admins) */}
       {isAdmin && isAdminOpen && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div
+              className="admin-overlay"
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                color: 'var(--ink-primary)',
+                fontWeight: 800,
+              }}
+            >
+              جاري فتح لوحة الإدارة...
+            </div>
+          }
+        >
           <AdminPortal />
         </Suspense>
       )}

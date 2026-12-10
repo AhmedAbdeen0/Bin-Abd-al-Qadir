@@ -393,17 +393,44 @@ const saveOrderMeta = (id, patch = {}) => {
 
 const resolveDtoTotals = (o, mappedItems) => {
   const rawTotal = roundMoney(o.total);
-  const explicitFee = o.shippingFee ?? o.deliveryFee ?? o.shippingPrice ?? o.deliveryPrice;
+  const rawSubTotalVal = o.subTotal ?? o.subtotal;
+  const hasBackendSubTotal =
+    rawSubTotalVal !== null && rawSubTotalVal !== undefined && rawSubTotalVal !== '' && Number(rawSubTotalVal) > 0;
+  const backendSubTotal = hasBackendSubTotal ? roundMoney(Number(rawSubTotalVal)) : null;
+
+  const explicitFee = o.deliveryPrice ?? o.shippingFee ?? o.deliveryFee ?? o.shippingPrice;
   const hasExplicitFee = explicitFee !== null && explicitFee !== undefined && explicitFee !== '';
+  const explicitFeeNum = hasExplicitFee ? roundMoney(Number(explicitFee) || 0) : null;
   const parsedFromNote = parseShippingFromNote(o.productDescription);
+
+  // Legacy orders stored before backend added deliveryPrice may return deliveryPrice: 0
+  // while the note explicitly carries a non-zero delivery fee and total == subTotal.
+  const isLegacyZeroOverride =
+    explicitFeeNum === 0 &&
+    parsedFromNote.hasShippingInfo &&
+    parsedFromNote.shippingFee > 0 &&
+    (backendSubTotal === null || Math.abs(rawTotal - backendSubTotal) < 0.01);
+
+  if (hasBackendSubTotal && hasExplicitFee && !isLegacyZeroOverride) {
+    const computedTotal = rawTotal > 0 ? rawTotal : roundMoney(backendSubTotal + explicitFeeNum);
+    return {
+      subtotal: backendSubTotal,
+      shippingFee: explicitFeeNum,
+      hasShippingInfo: true,
+      total: computedTotal,
+    };
+  }
+
   const hasShippingInfo = hasExplicitFee || parsedFromNote.hasShippingInfo;
-  const shippingFee = hasExplicitFee
-    ? roundMoney(Number(explicitFee) || 0)
-    : (parsedFromNote.hasShippingInfo ? parsedFromNote.shippingFee : null);
+  const shippingFee = isLegacyZeroOverride
+    ? parsedFromNote.shippingFee
+    : hasExplicitFee
+      ? explicitFeeNum
+      : (parsedFromNote.hasShippingInfo ? parsedFromNote.shippingFee : null);
 
   if (!hasShippingInfo || !shippingFee) {
     return {
-      subtotal: rawTotal,
+      subtotal: backendSubTotal ?? rawTotal,
       shippingFee,
       hasShippingInfo,
       total: rawTotal,
@@ -425,18 +452,19 @@ const resolveDtoTotals = (o, mappedItems) => {
 
   if (alreadyIncludesShipping && !matchesItemsSubtotal) {
     return {
-      subtotal: roundMoney(rawTotal - shippingFee),
+      subtotal: backendSubTotal ?? roundMoney(rawTotal - shippingFee),
       shippingFee,
       hasShippingInfo: true,
       total: rawTotal,
     };
   }
 
+  const baseSubTotal = backendSubTotal ?? rawTotal;
   return {
-    subtotal: rawTotal,
+    subtotal: baseSubTotal,
     shippingFee,
     hasShippingInfo: true,
-    total: roundMoney(rawTotal + shippingFee),
+    total: roundMoney(baseSubTotal + shippingFee),
   };
 };
 
@@ -801,12 +829,26 @@ export const api = {
         }
       }
 
-      // Attach image
+      // Attach image (preserve existing remote/proxied image when editing without a new upload)
       if (product.file instanceof Blob) {
         formData.append('PictureUrl', product.file, product.file.name || 'product.jpg');
       } else if (typeof product.img === 'string' && product.img.startsWith('data:')) {
         const blob = dataUrlToBlob(product.img);
         formData.append('PictureUrl', blob || dataUrlToBlob('data:image/png;base64,' + DUMMY_PNG_BASE64), 'product.jpg');
+      } else if (typeof product.img === 'string' && product.img.trim()) {
+        let existingBlob = null;
+        try {
+          const imgRes = await fetchWithTimeout(product.img, {}, 4000);
+          if (imgRes?.ok) existingBlob = await imgRes.blob();
+        } catch {
+          existingBlob = null;
+        }
+        const ext = existingBlob?.type?.includes('png') ? 'png' : 'jpg';
+        formData.append(
+          'PictureUrl',
+          existingBlob || dataUrlToBlob('data:image/png;base64,' + DUMMY_PNG_BASE64),
+          existingBlob ? `product.${ext}` : 'product.png'
+        );
       } else {
         formData.append('PictureUrl', dataUrlToBlob('data:image/png;base64,' + DUMMY_PNG_BASE64), 'product.png');
       }
@@ -897,10 +939,12 @@ export const api = {
       }
 
       const normalizedPhone = normalizeDigits(orderData.phone).replace(/\D/g, '');
+      const deliveryPrice = roundMoney(Number(orderData.shippingFee) || 0);
       const payload = {
-        phoneNumber: normalizedPhone || orderData.phone,
-        address:     `${orderData.gov ? orderData.gov + ' - ' : ''}${orderData.addr || ''}`,
-        description: orderData.note || '',
+        phoneNumber:   normalizedPhone || orderData.phone,
+        address:       `${orderData.gov ? orderData.gov + ' - ' : ''}${orderData.addr || ''}`,
+        description:   orderData.note || '',
+        deliveryPrice,
       };
 
       const res = await fetch(`${API_BASE}/api/Order`, {
@@ -919,7 +963,31 @@ export const api = {
       const created = await res.json().catch(() => null);
       const createdId = created?.id || String(Date.now()).slice(-6);
       const displayId = isUUID(createdId) ? formatOrderCode(createdId) : `طلب #${createdId}`;
-      return { id: createdId, displayId, t: Date.now(), status: 'جديد', ...orderData, phone: payload.phoneNumber };
+      const backendSubTotal = created?.subTotal ?? created?.subtotal;
+      const backendDelivery = created?.deliveryPrice ?? created?.shippingFee;
+      const backendTotal = created?.total;
+      const resolvedSubTotal = backendSubTotal !== undefined && backendSubTotal !== null
+        ? roundMoney(backendSubTotal)
+        : roundMoney(orderData.subtotal);
+      const resolvedDelivery = backendDelivery !== undefined && backendDelivery !== null
+        ? roundMoney(backendDelivery)
+        : deliveryPrice;
+      const resolvedTotal = backendTotal !== undefined && backendTotal !== null && Number(backendTotal) > 0
+        ? roundMoney(backendTotal)
+        : roundMoney(resolvedSubTotal + resolvedDelivery);
+
+      return {
+        id: createdId,
+        displayId,
+        t: Date.now(),
+        status: 'جديد',
+        ...orderData,
+        phone: payload.phoneNumber,
+        subtotal: resolvedSubTotal,
+        shippingFee: resolvedDelivery,
+        hasShippingInfo: true,
+        total: resolvedTotal,
+      };
     } catch (err) {
       console.error('createOrder error:', err);
       throw err;

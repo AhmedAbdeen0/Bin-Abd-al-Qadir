@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../context/StoreContext';
 import { LOGO } from '../../assets/logo';
-import { Edit2, Trash2, Search, X, Check, Upload } from 'lucide-react';
+import { Edit2, Trash2, Search, X, Check, Eye, EyeOff } from 'lucide-react';
 
 export const ManageProductsTab = () => {
   const { products, categories, beans, saveProduct, deleteProduct } = useStore();
@@ -11,6 +11,7 @@ export const ManageProductsTab = () => {
   const [selectedCat, setSelectedCat] = useState('الكل');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
 
   // Edit modal state
   const [editingProduct, setEditingProduct] = useState(null);
@@ -102,6 +103,18 @@ export const ManageProductsTab = () => {
     }
   };
 
+  const handleToggleAvailable = async (product) => {
+    setTogglingId(product.id);
+    try {
+      await saveProduct({
+        ...product,
+        available: product.available === false,
+      });
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const toggleBean = (name) => {
     setEditBeans((prev) =>
       prev.includes(name) ? prev.filter((b) => b !== name) : [...prev, name]
@@ -177,6 +190,20 @@ export const ManageProductsTab = () => {
                 </div>
 
                 <div className="admin-product-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => handleToggleAvailable(p)}
+                    disabled={togglingId === p.id}
+                    title={p.available === false ? 'إظهار المنتج كمتوفر' : 'تعيين كغير متوفر'}
+                  >
+                    {p.available === false ? <Eye size={14} /> : <EyeOff size={14} />}
+                    {togglingId === p.id
+                      ? 'جاري...'
+                      : p.available === false
+                        ? 'تفعيل'
+                        : 'إيقاف'}
+                  </button>
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
