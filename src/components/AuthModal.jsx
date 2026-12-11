@@ -355,7 +355,7 @@ export const AuthModal = () => {
         {mode === 'forgot' && !forgotSent && (
           <form onSubmit={handleForgotPassword}>
             <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', marginBottom: '14px', lineHeight: 1.6 }}>
-              اكتب البريد الإلكتروني المسجل بحسابك وهنبعتلك عليه رابط أو كود لاستعادة كلمة المرور.
+              اكتب البريد الإلكتروني المسجل بحسابك وهنبعتلك عليه رابط لاستعادة كلمة المرور.
             </p>
             <div className="form-group">
               <label htmlFor="fe">البريد الإلكتروني</label>
@@ -403,23 +403,11 @@ export const AuthModal = () => {
             <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', marginBottom: '16px', lineHeight: 1.6 }}>
               {forgotMessage || (
                 <>
-                  تم إرسال تعليمات إعادة تعيين كلمة المرور إلى <strong>{forgotEmail}</strong>. افتح الرسالة واتبع الرابط الموجود بها أو أدخل الرمز لتعيين كلمة مرور جديدة.
+                  تم إرسال تعليمات إعادة تعيين كلمة المرور إلى <strong>{forgotEmail}</strong>. افتح الرسالة واتبع الرابط الموجود بها لتعيين كلمة مرور جديدة.
                 </>
               )}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ width: '100%', padding: '11px' }}
-                onClick={() => {
-                  if (forgotEmail.trim()) setResetEmail(forgotEmail.trim());
-                  switchMode('reset');
-                }}
-              >
-                <KeyRound size={15} />
-                إدخال الرمز وكلمة المرور الجديدة
-              </button>
               <button
                 type="button"
                 className="btn btn-outline"
