@@ -480,7 +480,7 @@ export const AuthModal = () => {
                 </button>
               </div>
               <small style={{ color: 'var(--ink-muted)', fontSize: '11px', marginTop: '4px', display: 'block' }}>
-                8 حروف على الأقل، حرف كبير وصغير ورقم ورمز خاص
+                8 خانات على الأقل من حروف وأرقام
               </small>
             </div>
 
@@ -620,7 +620,7 @@ export const AuthModal = () => {
                 </button>
               </div>
               <small style={{ color: 'var(--ink-muted)', fontSize: '11px', marginTop: '4px', display: 'block' }}>
-                8 حروف على الأقل، حرف كبير وصغير ورقم ورمز خاص
+                8 خانات على الأقل من حروف وأرقام
               </small>
             </div>
 
