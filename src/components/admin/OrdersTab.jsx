@@ -151,11 +151,6 @@ export const OrdersTab = () => {
                 <div className="order-card-header">
                   <div>
                     <strong style={{ fontSize: '17px', color: 'var(--gold-primary)' }}>{order.displayId || formatOrderCode(order.id)}</strong>
-                    {order.shortCode && order.shortCode !== order.displayId && (
-                      <span style={{ fontSize: '11px', color: 'var(--ink-muted)', marginRight: '8px' }} dir="ltr">
-                        {order.shortCode}
-                      </span>
-                    )}
                     <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '2px' }}>
                       {new Date(order.t).toLocaleString('ar-EG')}
                     </div>
