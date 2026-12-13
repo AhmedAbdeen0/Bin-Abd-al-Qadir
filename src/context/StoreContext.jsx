@@ -868,10 +868,12 @@ export const StoreProvider = ({ children }) => {
       : orderPayload.gov
         ? `التوصيل (${orderPayload.gov}): مجاني`
         : '';
+    const customerNameForNote = String(orderPayload.name || '').replace(/—/g, '-').trim();
     const combinedNote = [
       orderPayload.note?.trim(),
       shippingSummary,
       prepSummary ? `التحضير: ${prepSummary}` : '',
+      customerNameForNote ? `اسم العميل: ${customerNameForNote}` : '',
     ]
       .filter(Boolean)
       .join(' — ');
