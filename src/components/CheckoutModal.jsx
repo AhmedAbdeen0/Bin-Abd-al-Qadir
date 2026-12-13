@@ -20,6 +20,7 @@ export const CheckoutModal = () => {
     customer,
     savedAddress,
     placeOrder,
+    setIsMyOrdersOpen,
   } = useStore();
 
   const zones = Array.isArray(deliveryZones) ? deliveryZones : [];
@@ -196,20 +197,19 @@ export const CheckoutModal = () => {
                 lineHeight: '1.6',
               }}
             >
-              سيتم التواصل معك على الرقم <strong>{confirmedOrder.phone}</strong> لتأكيد الطلب وتحديد موعد التسليم بدقة.
+              سيتم التواصل معك على الرقم <strong>{confirmedOrder.phone}</strong> لتأكيد الطلب وتحديد موعد التسليم بدقة. تقدر تتابع حالة طلبك من قسم «طلباتي» في الموقع.
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <a
-                href={getWhatsAppLink(confirmedOrder)}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
                 className="btn btn-primary"
-                style={{ width: '100%', textDecoration: 'none' }}
+                onClick={() => {
+                  handleClose();
+                  setIsMyOrdersOpen(true);
+                }}
               >
-                <MessageCircle size={18} />
-                تأكيد ومتابعة الطلب على واتساب
-              </a>
+                متابعة طلبي
+              </button>
 
               <button className="btn btn-outline" onClick={handleClose}>
                 العودة للتسوق
