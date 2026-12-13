@@ -130,6 +130,35 @@ export const formatOrderCode = (id = '') => {
   return isUUID(s) ? `#${s.slice(0, 8).toUpperCase()}` : s;
 };
 
+// رقم الطلب التسلسلي (1، 2، 3...) لو الباك إند بيرجّعه
+const getBackendOrderNumber = (o = {}) => {
+  const candidates = [o.orderNumber, o.orderNo, o.number, o.serialNumber, o.sequenceNumber];
+  for (const c of candidates) {
+    const n = Number(c);
+    if (Number.isInteger(n) && n > 0) return n;
+  }
+  return 0;
+};
+
+// تنظيف الملاحظات: تجاهل الفاضي والقيمة التجريبية "string" القادمة من Swagger
+export const cleanOrderNote = (note) => {
+  const text = String(note ?? '').trim();
+  if (!text || text.toLowerCase() === 'string') return '';
+  return text;
+};
+
+// لو الباك إند ما بعتش رقم تسلسلي: نرقّم الطلبات حسب وقت الإنشاء (الأقدم = 1)
+export const assignSequentialOrderNumbers = (orders = []) => {
+  if (!Array.isArray(orders)) return orders;
+  const oldestFirst = [...orders].sort((a, b) => (a.t || 0) - (b.t || 0));
+  const numberById = new Map();
+  oldestFirst.forEach((o, i) => numberById.set(o.id, o.orderNumber || i + 1));
+  return orders.map((o) => {
+    const n = numberById.get(o.id);
+    return { ...o, orderNumber: n, shortCode: o.shortCode || o.displayId, displayId: `#${n}` };
+  });
+};
+
 const decodeJwtPayload = (token) => {
   try {
     const part = String(token || '').split('.')[1];
@@ -584,19 +613,21 @@ const mapOrderDto = (o, idx = 0, products = []) => {
     : (backendArea ? fullAddr : '');
 
   const explicitCustomerName = [
+    // اسم المستخدم (username) له الأولوية، وبعده باقي الأسماء
+    o.userName,
+    o.username,
+    o.user?.userName,
+    o.user?.username,
     o.customerName,
     o.disPlayName,
     o.displayName,
     o.fullName,
     o.clientName,
-    o.userName,
-    o.username,
     o.buyerName,
     o.user?.displayName,
     o.user?.disPlayName,
     o.user?.fullName,
     o.user?.name,
-    o.user?.userName,
     o.name,
   ]
     .map((v) => String(v || '').trim())
@@ -628,12 +659,16 @@ const mapOrderDto = (o, idx = 0, products = []) => {
 
   const totals = resolveDtoTotals(o, mappedItems);
   const localMeta = getOrderMetaMap()[o.id] || {};
-  const stableDisplayId = isUUID(o.id)
-    ? formatOrderCode(o.id)
-    : (o.id ? String(o.id) : `طلب #${idx + 1}`);
+  const backendOrderNumber = getBackendOrderNumber(o);
+  const stableDisplayId = backendOrderNumber
+    ? `#${backendOrderNumber}`
+    : isUUID(o.id)
+      ? formatOrderCode(o.id)
+      : (o.id ? String(o.id) : `طلب #${idx + 1}`);
 
   const mapped = {
     id: o.id,
+    orderNumber: backendOrderNumber || undefined,
     displayId: stableDisplayId,
     name: explicitCustomerName || emailPrefix || 'عميل',
     _explicitCustomerName: explicitCustomerName,
@@ -643,7 +678,7 @@ const mapOrderDto = (o, idx = 0, products = []) => {
     acct: o.phoneNumber,
     addr,
     gov,
-    note: o.productDescription,
+    note: cleanOrderNote(o.productDescription),
     eta: o.eta || localMeta.eta || '',
     reason: o.reason || localMeta.reason || '',
     subtotal: totals.subtotal,
@@ -850,7 +885,8 @@ export const api = {
       if (!res.ok) return null;
       const orders = await res.json();
       if (!Array.isArray(orders)) return [];
-      return orders.map((o, idx) => mapOrderDto(o, idx)).sort((a, b) => b.t - a.t);
+      const mapped = orders.map((o, idx) => mapOrderDto(o, idx));
+      return assignSequentialOrderNumbers(mapped).sort((a, b) => b.t - a.t);
     } catch {
       return null;
     }
@@ -923,7 +959,10 @@ export const api = {
       }
       const created = await res.json().catch(() => null);
       const createdId = created?.id || String(Date.now()).slice(-6);
-      const displayId = isUUID(createdId) ? formatOrderCode(createdId) : `طلب #${createdId}`;
+      const createdNumber = getBackendOrderNumber(created || {});
+      const displayId = createdNumber
+        ? `#${createdNumber}`
+        : isUUID(createdId) ? formatOrderCode(createdId) : `طلب #${createdId}`;
       const backendSubTotal = created?.subTotal ?? created?.subtotal;
       const backendDelivery = created?.deliveryPrice ?? created?.shippingFee;
       const backendTotal = created?.total;
