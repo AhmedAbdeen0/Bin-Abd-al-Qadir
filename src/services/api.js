@@ -147,6 +147,17 @@ export const cleanOrderNote = (note) => {
   return text;
 };
 
+// اسم العميل بيتخزّن جوه الملاحظات وقت إنشاء الطلب (لأن الباك إند مش بيستقبل حقل اسم)،
+// وهنا بنقرأه ونشيله من نص الملاحظات المعروض
+const CUSTOMER_NAME_IN_NOTE = /(?:^|\s—\s)اسم العميل:\s*([^—\n]+?)(?=\s—\s|\s*$)/;
+export const extractCustomerNameFromNote = (note = '') => {
+  const text = String(note ?? '');
+  const match = text.match(CUSTOMER_NAME_IN_NOTE);
+  if (!match) return { name: '', note: text };
+  const cleaned = text.replace(CUSTOMER_NAME_IN_NOTE, '').replace(/^\s*—\s*/, '').trim();
+  return { name: match[1].trim(), note: cleaned };
+};
+
 // لو الباك إند ما بعتش رقم تسلسلي: نرقّم الطلبات حسب وقت الإنشاء (الأقدم = 1)
 export const assignSequentialOrderNumbers = (orders = []) => {
   if (!Array.isArray(orders)) return orders;
@@ -612,8 +623,11 @@ const mapOrderDto = (o, idx = 0, products = []) => {
     ? (backendArea && govFromAddr && govFromAddr !== backendArea ? fullAddr : addrFromAddr)
     : (backendArea ? fullAddr : '');
 
+  const noteInfo = extractCustomerNameFromNote(o.productDescription);
+
   const explicitCustomerName = [
-    // اسم المستخدم (username) له الأولوية، وبعده باقي الأسماء
+    // الاسم المحفوظ مع الطلب له الأولوية، وبعده اسم المستخدم، وبعده باقي الأسماء
+    noteInfo.name,
     o.userName,
     o.username,
     o.user?.userName,
@@ -678,7 +692,7 @@ const mapOrderDto = (o, idx = 0, products = []) => {
     acct: o.phoneNumber,
     addr,
     gov,
-    note: cleanOrderNote(o.productDescription),
+    note: cleanOrderNote(noteInfo.note),
     eta: o.eta || localMeta.eta || '',
     reason: o.reason || localMeta.reason || '',
     subtotal: totals.subtotal,
