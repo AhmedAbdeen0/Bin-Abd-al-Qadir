@@ -10,7 +10,6 @@ import {
   Tag,
   Store,
   BarChart3,
-  Image,
   Truck,
   LogOut,
   ArrowRight,
@@ -26,7 +25,6 @@ import { BeansTab } from './BeansTab';
 import { CategoriesTab } from './CategoriesTab';
 import { DrinksTab } from './DrinksTab';
 import { ReportsTab } from './ReportsTab';
-import { CoversTab } from './CoversTab';
 import { ShippingTab } from './ShippingTab';
 
 export const AdminPortal = () => {
@@ -50,7 +48,6 @@ export const AdminPortal = () => {
     { id: 'drinks', label: 'مشروبات المحل', shortLabel: 'المشروبات', icon: Store },
     { id: 'shipping', label: 'التوصيل والشحن', shortLabel: 'التوصيل', icon: Truck },
     { id: 'reports', label: 'التقارير والمبيعات', shortLabel: 'التقارير', icon: BarChart3 },
-    { id: 'covers', label: 'صورة الغلاف', shortLabel: 'الغلاف', icon: Image },
   ];
 
   const handleSelectTab = (id) => {
@@ -192,7 +189,6 @@ export const AdminPortal = () => {
           {activeTab === 'drinks' && <DrinksTab />}
           {activeTab === 'shipping' && <ShippingTab />}
           {activeTab === 'reports' && <ReportsTab />}
-          {activeTab === 'covers' && <CoversTab />}
         </main>
       </div>
     </div>
