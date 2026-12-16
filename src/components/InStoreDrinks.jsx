@@ -10,6 +10,7 @@ export const InStoreDrinks = () => {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
+    if (isVisible) return undefined;
     const el = sectionRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
       return undefined;
@@ -21,11 +22,11 @@ export const InStoreDrinks = () => {
           observer.disconnect();
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.05, rootMargin: '60px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [isVisible, inStoreDrinks?.length]);
 
   const shown = isVisible || typeof IntersectionObserver === 'undefined';
 
