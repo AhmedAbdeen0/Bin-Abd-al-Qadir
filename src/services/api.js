@@ -69,14 +69,23 @@ export const getDeliveryFee = (zoneName, zones = []) => {
 export const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100;
 export const formatMoney = (val) => roundMoney(val).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
-// مشروبات المحل (الأساسية قابلة للتعديل والإضافة والحذف من لوحة الأدمن)
-export const IN_STORE_DRINKS = [
-  { name: 'قهوة تركي', price: 20 },
-  { name: 'قهوة فرنساوي بجميع أنواعها', price: 25 },
-  { name: 'إسبريسو (سينجل)', price: 25 },
-  { name: 'إسبريسو (دبل)', price: 40 },
-  { name: 'كابتشينو بجميع أنواعه', price: 25 },
-];
+// مشروبات المحل
+export const normalizeDrinks = (rawDrinks) => {
+  if (!Array.isArray(rawDrinks) || rawDrinks.length === 0) return [];
+  const normalized = [];
+  for (const item of rawDrinks) {
+    const id = String(item?.id || '').trim();
+    const name = String(item?.name || '').trim();
+    const parsedPrice = Number(item?.price);
+    if (!name || !Number.isFinite(parsedPrice) || parsedPrice < 0) continue;
+    normalized.push({
+      ...(id ? { id } : {}),
+      name,
+      price: roundMoney(parsedPrice),
+    });
+  }
+  return normalized;
+};
 
 // ============================================================================
 // Helpers
@@ -1114,74 +1123,62 @@ export const api = {
   },
 
   // --------------------------------------------------------------------------
-  // 5b. مشروبات المحل — localStorage مع قائمة افتراضية قابلة للتعديل من الأدمن
+  // 5b. مشروبات المحل — /api/Drink
   // --------------------------------------------------------------------------
   async getInStoreDrinks() {
-    const fallback = IN_STORE_DRINKS.map((d, i) => ({
-      id: `drk_def_${i}`,
-      name: d.name,
-      price: d.price,
-    }));
-    const stored = getStored('bnabd_in_store_drinks', null);
-    if (!Array.isArray(stored)) {
-      setStored('bnabd_in_store_drinks', fallback);
-      setStored('bnabd_drinks_v2', true);
-      return fallback;
+    try {
+      const res = await fetchWithRetry(`${API_BASE}/api/Drink`);
+      if (!res?.ok) return [];
+      const list = await res.json().catch(() => null);
+      return normalizeDrinks(list);
+    } catch {
+      return [];
     }
-    const migratedFlag = getStored('bnabd_drinks_v2', false);
-    if (!migratedFlag) {
-      const migrated = stored.map((d) => {
-        const matchIdx = /^drk_def_(\d+)$/.exec(String(d.id || ''));
-        if (matchIdx) {
-          const idx = Number(matchIdx[1]);
-          if (fallback[idx]) return fallback[idx];
-        }
-        return {
-          id: d.id || `drk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-          name: String(d.name || '').trim(),
-          price: Number(d.price) || 0,
-        };
-      });
-      setStored('bnabd_in_store_drinks', migrated);
-      setStored('bnabd_drinks_v2', true);
-      return migrated;
-    }
-    return stored.map((d, i) => ({
-      id: d.id || `drk_${i}_${Date.now().toString(36)}`,
-      name: String(d.name || '').trim(),
-      price: Number(d.price) || 0,
-    }));
   },
 
   async saveInStoreDrink(drink) {
-    const list = await this.getInStoreDrinks();
-    const id = drink.id || `drk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-    const item = {
-      id,
-      name: String(drink.name || '').trim(),
-      price: roundMoney(drink.price),
+    const cleanName = String(drink?.name || '').trim();
+    const numPrice = Number(drink?.price);
+    if (!cleanName) throw new Error('اكتب اسم المشروب');
+    if (!Number.isFinite(numPrice) || numPrice <= 0) throw new Error('اكتب سعر مشروب صحيح');
+
+    const isEdit = isUUID(drink?.id);
+    const payload = isEdit
+      ? { id: drink.id, name: cleanName, price: roundMoney(numPrice) }
+      : { name: cleanName, price: roundMoney(numPrice) };
+
+    const res = await fetch(`${API_BASE}/api/Drink`, {
+      method: isEdit ? 'PUT' : 'POST',
+      headers: withAdminAuth({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(
+        arabicApiError(errText, isEdit ? 'فشل تحديث المشروب في السيرفر' : 'فشل إضافة المشروب في السيرفر')
+      );
+    }
+
+    const saved = await res.json().catch(() => null);
+    return {
+      ...(saved?.id || drink?.id ? { id: saved?.id || drink.id } : {}),
+      name: String(saved?.name || cleanName).trim(),
+      price: roundMoney(saved?.price ?? numPrice),
     };
-    const idx = list.findIndex((d) => d.id === id);
-    if (idx >= 0) list[idx] = item;
-    else list.push(item);
-    setStored('bnabd_in_store_drinks', list);
-    return item;
   },
 
   async deleteInStoreDrink(id) {
-    const list = await this.getInStoreDrinks();
-    setStored('bnabd_in_store_drinks', list.filter((d) => d.id !== id));
+    if (!isUUID(id)) return { success: false };
+    const res = await fetch(`${API_BASE}/api/Drink/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: withAdminAuth(),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(arabicApiError(errText, 'فشل حذف المشروب من السيرفر'));
+    }
     return { success: true };
-  },
-
-  async resetInStoreDrinks() {
-    const fallback = IN_STORE_DRINKS.map((d, i) => ({
-      id: `drk_def_${i}`,
-      name: d.name,
-      price: d.price,
-    }));
-    setStored('bnabd_in_store_drinks', fallback);
-    return fallback;
   },
 
   // --------------------------------------------------------------------------

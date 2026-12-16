@@ -5,7 +5,6 @@ import {
   ROAST_LEVELS,
   GRIND_TYPES,
   DEFAULT_GRIND,
-  IN_STORE_DRINKS,
   formatOrderCode,
   enrichOrdersWithProducts,
 } from '../services/api';
@@ -59,9 +58,7 @@ export const StoreProvider = ({ children }) => {
   const [beans, setBeans] = useState([]);
   const [covers, setCovers] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [inStoreDrinks, setInStoreDrinks] = useState(() =>
-    IN_STORE_DRINKS.map((d, i) => ({ id: `drk_def_${i}`, ...d }))
-  );
+  const [inStoreDrinks, setInStoreDrinks] = useState([]);
   const [deliveryZones, setDeliveryZones] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -759,31 +756,42 @@ export const StoreProvider = ({ children }) => {
     showToast('تم حذف الفئة');
   };
 
+  const refreshInStoreDrinks = async () => {
+    const remote = await api.getInStoreDrinks();
+    const list = Array.isArray(remote) ? remote : [];
+    setInStoreDrinks(list);
+    return list;
+  };
+
   const saveInStoreDrink = async (drink) => {
     const saved = await api.saveInStoreDrink(drink);
-    setInStoreDrinks((prev) => {
-      const idx = prev.findIndex((d) => d.id === saved.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = saved;
-        return copy;
-      }
-      return [...prev, saved];
-    });
-    showToast(`تم حفظ مشروب "${saved.name}"`);
+    const remote = await api.getInStoreDrinks();
+    if (Array.isArray(remote) && remote.length > 0) {
+      setInStoreDrinks(remote);
+    } else if (saved?.id) {
+      setInStoreDrinks((prev) => {
+        const idx = prev.findIndex((d) => d.id === saved.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = saved;
+          return copy;
+        }
+        return [...prev, saved];
+      });
+    }
+    showToast(`تم حفظ مشروب "${saved.name}" على السيرفر`);
     return saved;
   };
 
   const deleteInStoreDrink = async (id) => {
     await api.deleteInStoreDrink(id);
-    setInStoreDrinks((prev) => prev.filter((d) => d.id !== id));
-    showToast('تم حذف المشروب');
-  };
-
-  const resetInStoreDrinks = async () => {
-    const list = await api.resetInStoreDrinks();
-    setInStoreDrinks(list);
-    showToast('تمت استعادة قائمة المشروبات الافتراضية');
+    const remote = await api.getInStoreDrinks();
+    if (Array.isArray(remote)) {
+      setInStoreDrinks(remote);
+    } else {
+      setInStoreDrinks((prev) => prev.filter((d) => d.id !== id));
+    }
+    showToast('تم حذف المشروب من السيرفر');
   };
 
   const refreshDeliveryZones = async () => {
@@ -1022,9 +1030,9 @@ export const StoreProvider = ({ children }) => {
     deleteCover,
     saveCategory,
     deleteCategory,
+    refreshInStoreDrinks,
     saveInStoreDrink,
     deleteInStoreDrink,
-    resetInStoreDrinks,
     refreshDeliveryZones,
     addDeliveryZone,
     saveDeliveryZones,

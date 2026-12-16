@@ -1,20 +1,42 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { formatMoney } from '../../services/api';
-import { Plus, Trash2, Store, Edit2, Check, X, RotateCcw } from 'lucide-react';
+import { Plus, Trash2, Store, Edit2, Check, X, RefreshCw } from 'lucide-react';
 
 export const DrinksTab = () => {
-  const { inStoreDrinks, saveInStoreDrink, deleteInStoreDrink, resetInStoreDrinks, showToast } = useStore();
+  const { inStoreDrinks, refreshInStoreDrinks, saveInStoreDrink, deleteInStoreDrink, showToast } = useStore();
 
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
   const [editPrice, setEditPrice] = useState('');
+  const [savingEditId, setSavingEditId] = useState(null);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+
+  const refreshRef = useRef(refreshInStoreDrinks);
+  refreshRef.current = refreshInStoreDrinks;
+
+  useEffect(() => {
+    refreshRef.current?.().catch(() => {});
+  }, []);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await refreshInStoreDrinks();
+      showToast('تم تحديث قائمة المشروبات من السيرفر');
+    } catch {
+      showToast('تعذر تحديث قائمة المشروبات من السيرفر', 'error');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -30,6 +52,8 @@ export const DrinksTab = () => {
       await saveInStoreDrink({ name: cleanName, price: numPrice });
       setName('');
       setPrice('');
+    } catch (err) {
+      showToast(err?.message || 'تعذر إضافة المشروب إلى السيرفر', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -49,13 +73,27 @@ export const DrinksTab = () => {
       showToast('اكتب اسم وسعر صحيح', 'error');
       return;
     }
-    await saveInStoreDrink({ id, name: cleanName, price: numPrice });
-    setEditingId(null);
+    setSavingEditId(id);
+    try {
+      await saveInStoreDrink({ id, name: cleanName, price: numPrice });
+      setEditingId(null);
+    } catch (err) {
+      showToast(err?.message || 'تعذر تحديث المشروب في السيرفر', 'error');
+    } finally {
+      setSavingEditId(null);
+    }
   };
 
   const handleDelete = async (id) => {
-    await deleteInStoreDrink(id);
-    setConfirmDeleteId(null);
+    setDeletingId(id);
+    try {
+      await deleteInStoreDrink(id);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      showToast(err?.message || 'تعذر حذف المشروب من السيرفر', 'error');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -67,10 +105,11 @@ export const DrinksTab = () => {
         <button
           type="button"
           className="btn btn-outline btn-sm"
-          onClick={resetInStoreDrinks}
+          onClick={handleRefresh}
+          disabled={isRefreshing}
         >
-          <RotateCcw size={14} />
-          <span>استعادة الافتراضي</span>
+          <RefreshCw size={14} />
+          <span>{isRefreshing ? 'جاري التحديث...' : 'تحديث'}</span>
         </button>
       </div>
 
@@ -156,14 +195,16 @@ export const DrinksTab = () => {
                     type="button"
                     className="btn btn-primary btn-sm"
                     onClick={() => handleSaveEdit(drink.id)}
+                    disabled={savingEditId === drink.id}
                   >
                     <Check size={14} />
-                    حفظ
+                    {savingEditId === drink.id ? 'جاري الحفظ...' : 'حفظ'}
                   </button>
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
                     onClick={() => setEditingId(null)}
+                    disabled={savingEditId === drink.id}
                   >
                     <X size={14} />
                   </button>
@@ -189,13 +230,15 @@ export const DrinksTab = () => {
                           type="button"
                           className="btn btn-danger btn-sm"
                           onClick={() => handleDelete(drink.id)}
+                          disabled={deletingId === drink.id}
                         >
-                          تأكيد
+                          {deletingId === drink.id ? 'جاري الحذف...' : 'تأكيد'}
                         </button>
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
                           onClick={() => setConfirmDeleteId(null)}
+                          disabled={deletingId === drink.id}
                         >
                           إلغاء
                         </button>
