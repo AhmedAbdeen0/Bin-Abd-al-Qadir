@@ -5,13 +5,14 @@ import { LOGO } from '../../assets/logo';
 import { Edit2, Trash2, Search, X, Check, Eye, EyeOff } from 'lucide-react';
 
 export const ManageProductsTab = () => {
-  const { products, categories, beans, saveProduct, deleteProduct } = useStore();
+  const { products, categories, beans, saveProduct, deleteProduct, showToast } = useStore();
 
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState('الكل');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // Edit modal state
   const [editingProduct, setEditingProduct] = useState(null);
@@ -73,24 +74,40 @@ export const ManageProductsTab = () => {
     e.preventDefault();
     if (!editingProduct) return;
 
+    const cleanName = editName.trim();
+    const cleanCat = editCat.trim();
     const numPrice = Number(editPrice);
     const numSpice = Number(editSpice) > 0 ? Number(editSpice) : 0;
+    const matchedCat = categories.find((c) => (c.title || c.name) === cleanCat);
+    const resolvedBeanTypeIds = beans
+      .filter((b) => editBeans.includes(b.name))
+      .map((b) => b.id);
+
     const updated = {
       ...editingProduct,
-      name: editName.trim(),
-      cat: editCat.trim(),
+      name: cleanName,
+      cat: cleanCat,
+      categoryId: matchedCat?.id || '',
       price: numPrice,
       spicePrice: numSpice,
       variants: numSpice > 0
         ? [{ name: 'ساده', price: numPrice }, { name: 'محوج', price: numPrice + numSpice }]
         : [{ name: '', price: numPrice }],
       beans: editBeans,
+      beanTypeIds: resolvedBeanTypeIds,
       img: editImg,
       available: editAvailable,
     };
 
-    await saveProduct(updated);
-    closeEdit();
+    setIsSavingEdit(true);
+    try {
+      await saveProduct(updated);
+      closeEdit();
+    } catch (err) {
+      showToast(err?.message || 'تعذر حفظ تعديلات المنتج', 'error');
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   const handleDelete = async (id) => {
@@ -355,11 +372,11 @@ export const ManageProductsTab = () => {
               </div>
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
-                <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
+                <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={isSavingEdit}>
                   <Check size={16} />
-                  حفظ التعديلات
+                  {isSavingEdit ? 'جاري الحفظ...' : 'حفظ التعديلات'}
                 </button>
-                <button type="button" className="btn btn-outline" onClick={closeEdit}>
+                <button type="button" className="btn btn-outline" onClick={closeEdit} disabled={isSavingEdit}>
                   إلغاء
                 </button>
               </div>

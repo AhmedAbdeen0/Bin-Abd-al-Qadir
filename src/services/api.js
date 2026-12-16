@@ -872,7 +872,7 @@ export const api = {
       }
 
       const res = await fetch(`${API_BASE}/api/Product`, {
-        method: editing ? 'PATCH' : 'POST',
+        method: editing ? 'PUT' : 'POST',
         headers: withAdminAuth(),
         body: formData,
       });

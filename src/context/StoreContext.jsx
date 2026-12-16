@@ -672,15 +672,20 @@ export const StoreProvider = ({ children }) => {
 
   const saveProduct = async (productData) => {
     const saved = await api.saveProduct(productData);
-    setProducts((prev) => {
-      const idx = prev.findIndex((p) => p.id === saved.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = saved;
-        return copy;
-      }
-      return [...prev, saved];
-    });
+    const refreshed = await api.getProducts();
+    if (Array.isArray(refreshed) && refreshed.length > 0) {
+      setProducts(refreshed);
+    } else {
+      setProducts((prev) => {
+        const idx = prev.findIndex((p) => p.id === saved.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = saved;
+          return copy;
+        }
+        return [...prev, saved];
+      });
+    }
     showToast(`تم حفظ المنتج "${saved.name}" بنجاح`);
     return saved;
   };
