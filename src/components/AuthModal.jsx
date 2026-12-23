@@ -39,6 +39,7 @@ export const AuthModal = () => {
     registerCustomer,
     forgotPassword,
     resetPassword,
+    continueAsGuest,
   } = useStore();
 
   const [mode, setMode] = useState(authDefaultMode || 'register'); // 'login' | 'register' | 'forgot' | 'reset'
@@ -652,6 +653,21 @@ export const AuthModal = () => {
               onClick={() => { switchMode('login'); setLoginEmail(regEmail); }}
             >
               الذهاب لتسجيل الدخول
+            </button>
+          </div>
+        )}
+
+        {(mode === 'login' || mode === 'register') && !registerSuccess && (
+          <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--border-subtle)' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ width: '100%', padding: '11px', fontWeight: 700 }}
+              onClick={continueAsGuest}
+              disabled={isBusy}
+            >
+              <UserIcon size={16} />
+              <span>المتابعة كضيف (اطلب بدون حساب)</span>
             </button>
           </div>
         )}

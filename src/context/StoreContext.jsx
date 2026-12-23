@@ -72,6 +72,14 @@ export const StoreProvider = ({ children }) => {
     }
   });
 
+  const [isGuest, setIsGuest] = useState(() => {
+    try {
+      return localStorage.getItem('bnabd_guest_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   // Cart
   const [cart, setCart] = useState(() => {
     try {
@@ -313,11 +321,13 @@ export const StoreProvider = ({ children }) => {
     loadInitialData();
   }, []);
 
-  // Sync Customer Orders when customer logs in
+  // Sync Customer Orders when customer logs in or browses as guest
   const loadCustomerOrders = async () => {
-    if (!customer?.token) return;
+    if (!customer?.token && !isGuest) return;
     try {
-      const customerOrders = await api.getCustomerOrders(customer.phone || customer.email);
+      const customerOrders = await api.getCustomerOrders(
+        customer?.phone || customer?.email || savedAddress?.phone || ''
+      );
       if (Array.isArray(customerOrders)) {
         setMyOrders(customerOrders);
       }
@@ -327,12 +337,12 @@ export const StoreProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    if (customer?.token) {
+    if (customer?.token || isGuest) {
       loadCustomerOrders();
     } else {
       setMyOrders([]);
     }
-  }, [customer]);
+  }, [customer, isGuest]);
 
   useEffect(() => {
     let cancelled = false;
@@ -590,6 +600,8 @@ export const StoreProvider = ({ children }) => {
 
     // لو الحساب أدمن — افتح لوحة الإدارة تلقائي
     if (user.role && user.role.toLowerCase() === 'admin') {
+      setIsGuest(false);
+      localStorage.removeItem('bnabd_guest_mode');
       setIsAdmin(true);
       localStorage.setItem('bnabd_admin_token', user.token);
       localStorage.setItem('bnabd_admin_role', user.role);
@@ -601,6 +613,8 @@ export const StoreProvider = ({ children }) => {
     }
 
     // زبون عادي
+    setIsGuest(false);
+    localStorage.removeItem('bnabd_guest_mode');
     setCustomer(user);
     localStorage.setItem('bnabd_customer', JSON.stringify(user));
     showToast(`أهلاً بك مجدداً يا ${user.name}!`);
@@ -609,6 +623,20 @@ export const StoreProvider = ({ children }) => {
       setIsCheckoutOpen(true);
     }
     return user;
+  };
+
+  const continueAsGuest = () => {
+    setIsGuest(true);
+    try {
+      localStorage.setItem('bnabd_guest_mode', 'true');
+    } catch {}
+    setAuthNotice('');
+    setIsAuthOpen(false);
+    showToast('أهلاً بك كضيف! يمكنك إتمام طلبك مباشرة بدون حساب.');
+    if (pendingCheckoutAfterAuth) {
+      setPendingCheckoutAfterAuth(false);
+      setIsCheckoutOpen(true);
+    }
   };
 
   const registerCustomer = async (name, email, phone, password) => {
@@ -631,7 +659,9 @@ export const StoreProvider = ({ children }) => {
 
   const logoutCustomer = () => {
     setCustomer(null);
+    setIsGuest(false);
     localStorage.removeItem('bnabd_customer');
+    localStorage.removeItem('bnabd_guest_mode');
     setCart([]);
     showToast('تم تسجيل الخروج بنجاح');
   };
@@ -919,8 +949,12 @@ export const StoreProvider = ({ children }) => {
     }
 
     clearCart();
-    if (customer?.token) {
-      api.clearBasket(customer.token).catch(() => {});
+    api.clearBasket(customer?.token || '').catch(() => {});
+    if (!customer?.token) {
+      setIsGuest(true);
+      try {
+        localStorage.setItem('bnabd_guest_mode', 'true');
+      } catch {}
     }
 
     // Trigger celebration confetti
@@ -935,7 +969,7 @@ export const StoreProvider = ({ children }) => {
       // ignore
     }
 
-    if (customer?.token || customer?.phone) {
+    if (customer?.token || customer?.phone || !customer) {
       loadCustomerOrders();
     }
     if (isAdmin) {
@@ -1007,6 +1041,8 @@ export const StoreProvider = ({ children }) => {
 
     // Customer
     customer,
+    isGuest,
+    continueAsGuest,
     savedAddress,
     favorites,
     toggleFavorite,

@@ -16,6 +16,7 @@ export const Header = () => {
     setIsAuthOpen,
     setIsMyOrdersOpen,
     customer,
+    isGuest,
     theme,
     toggleTheme,
     isAdmin,
@@ -96,11 +97,17 @@ export const Header = () => {
             {!isAdmin && (
               <button
                 className="btn btn-outline btn-sm header-account-btn"
-                onClick={() => (customer ? setIsMyOrdersOpen(true) : setIsAuthOpen(true))}
-                title={customer ? `طلباتي (${customer.name})` : 'تسجيل الدخول أو حساب جديد'}
+                onClick={() => (customer || isGuest ? setIsMyOrdersOpen(true) : setIsAuthOpen(true))}
+                title={
+                  customer
+                    ? `طلباتي (${customer.name})`
+                    : isGuest
+                      ? 'طلباتي (ضيف)'
+                      : 'تسجيل الدخول أو المتابعة كضيف'
+                }
               >
                 <User size={15} />
-                <span>{customer ? customer.name : 'دخول / حسابي'}</span>
+                <span>{customer ? customer.name : isGuest ? 'ضيف • طلباتي' : 'دخول / حسابي'}</span>
               </button>
             )}
 

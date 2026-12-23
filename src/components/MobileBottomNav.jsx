@@ -10,6 +10,7 @@ export const MobileBottomNav = () => {
     isSearchOpen,
     setIsSearchOpen,
     customer,
+    isGuest,
     setIsAuthOpen,
     setIsMyOrdersOpen,
     isAdmin,
@@ -36,7 +37,7 @@ export const MobileBottomNav = () => {
   const handleAccountClick = () => {
     if (isAdmin) {
       setIsAdminOpen(true);
-    } else if (customer) {
+    } else if (customer || isGuest) {
       setIsMyOrdersOpen(true);
     } else {
       setIsAuthOpen(true);
@@ -96,7 +97,7 @@ export const MobileBottomNav = () => {
         ) : (
           <>
             <User size={22} />
-            <span>{customer ? 'طلباتي' : 'حسابي'}</span>
+            <span>{customer || isGuest ? 'طلباتي' : 'حسابي'}</span>
           </>
         )}
       </motion.button>

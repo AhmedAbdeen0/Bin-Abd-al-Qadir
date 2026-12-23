@@ -11,6 +11,7 @@ export const MyOrdersModal = () => {
     setIsMyOrdersOpen,
     myOrders,
     customer,
+    isGuest,
     reorderFromOrder,
     loadCustomerOrders,
     showToast,
@@ -22,13 +23,13 @@ export const MyOrdersModal = () => {
   loadOrdersRef.current = loadCustomerOrders;
 
   useEffect(() => {
-    if (!isMyOrdersOpen || !customer?.token) return;
+    if (!isMyOrdersOpen || (!customer?.token && !isGuest)) return;
     loadOrdersRef.current?.();
     const timer = setInterval(() => {
       loadOrdersRef.current?.();
     }, 30000);
     return () => clearInterval(timer);
-  }, [isMyOrdersOpen, customer?.token]);
+  }, [isMyOrdersOpen, customer?.token, isGuest]);
 
   if (!isMyOrdersOpen) return null;
 

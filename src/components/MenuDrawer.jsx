@@ -22,6 +22,7 @@ export const MenuDrawer = () => {
     categories,
     products,
     customer,
+    isGuest,
     isAdmin,
     setIsAuthOpen,
     setIsMyOrdersOpen,
@@ -80,9 +81,14 @@ export const MenuDrawer = () => {
               <div style={{ fontSize: '14px', fontWeight: 800 }}>{customer.name}</div>
               <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>{customer.phone || customer.email}</div>
             </div>
+          ) : isGuest ? (
+            <div>
+              <div style={{ fontSize: '14px', fontWeight: 800 }}>متسوق كضيف</div>
+              <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>يمكنك الطلب مباشرة بدون حساب</div>
+            </div>
           ) : (
             <div style={{ fontSize: '13px', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-              مرحباً بك! سجل دخولك لحفظ وتتبع طلباتك
+              مرحباً بك! سجل دخولك أو تابع كضيف
             </div>
           )}
 
@@ -140,7 +146,7 @@ export const MenuDrawer = () => {
             الخدمات والتواصل
           </div>
 
-          {customer && (
+          {(customer || isGuest) && (
             <button
               onClick={() => {
                 setIsMenuOpen(false);

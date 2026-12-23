@@ -7,15 +7,19 @@
  */
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const BACKEND_HTTPS_ORIGIN = 'https://binabdelkader.runasp.net';
 const BACKEND_HTTP_ORIGIN = 'http://binabdelkader.runasp.net';
 
 export const resolveBackendImageUrl = (url = '') => {
   const clean = String(url || '').trim();
   if (!clean) return '';
+  if (clean.startsWith(`${BACKEND_HTTPS_ORIGIN}/`)) {
+    return `/backend-media/${clean.slice(BACKEND_HTTPS_ORIGIN.length + 1)}`;
+  }
   if (clean.startsWith(`${BACKEND_HTTP_ORIGIN}/`)) {
     return `/backend-media/${clean.slice(BACKEND_HTTP_ORIGIN.length + 1)}`;
   }
-  if (clean === BACKEND_HTTP_ORIGIN) return '';
+  if (clean === BACKEND_HTTPS_ORIGIN || clean === BACKEND_HTTP_ORIGIN) return '';
   return clean;
 };
 
@@ -918,16 +922,15 @@ export const api = {
   async getCustomerOrders(phone) {
     try {
       const user = getStored('bnabd_current_user', null);
-      if (user?.token) {
-        const res = await fetchWithRetry(`${API_BASE}/api/Order/UserOrders`, {
-          headers: { Authorization: `Bearer ${user.token}` },
-        });
-        if (!res) return null;
-        if (res.ok) {
-          const list = await res.json();
-          if (Array.isArray(list)) {
-            return list.map((o, idx) => mapOrderDto(o, idx)).sort((a, b) => b.t - a.t);
-          }
+      const headers = user?.token ? { Authorization: `Bearer ${user.token}` } : {};
+      const res = await fetchWithRetry(`${API_BASE}/api/Order/UserOrders`, {
+        headers,
+        credentials: 'include',
+      });
+      if (res && res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list)) {
+          return list.map((o, idx) => mapOrderDto(o, idx)).sort((a, b) => b.t - a.t);
         }
       }
       if (!getAdminToken()) return [];
@@ -942,13 +945,9 @@ export const api = {
   async createOrder(orderData) {
     try {
       const user  = getStored('bnabd_current_user', null);
-      const token = user?.token;
+      const token = user?.token || '';
 
-      if (!token) {
-        throw new Error('يجب تسجيل الدخول أولاً لإتمام الطلب.');
-      }
-
-      // الباك إند ينشئ الطلب من السلة المسجلة في /api/Basket باستخدام التوكن
+      // الباك إند ينشئ الطلب من السلة المسجلة في /api/Basket (عبر التوكن أو كوكي الضيف GuestId)
       const items = orderData.items || [];
       if (items.length > 0) {
         const basketSynced = await this.saveBasket(items, token);
@@ -962,6 +961,7 @@ export const api = {
       const payload = {
         ...(isUUID(orderData.deliveryId) ? { deliveryId: orderData.deliveryId } : {}),
         phoneNumber:   normalizedPhone || orderData.phone,
+        name:          String(orderData.name || '').trim(),
         address:       `${orderData.gov ? orderData.gov + ' - ' : ''}${orderData.addr || ''}`,
         description:   orderData.note || '',
         deliveryPrice,
@@ -969,9 +969,10 @@ export const api = {
 
       const res = await fetch(`${API_BASE}/api/Order`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(payload),
       });
@@ -1319,11 +1320,13 @@ export const api = {
   },
 
   async getBasket(token) {
-    if (!token) return null;
     try {
       const res = await fetchWithTimeout(
         `${API_BASE}/api/Basket`,
-        { headers: { Authorization: `Bearer ${token}` } },
+        {
+          credentials: 'include',
+          ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+        },
         4500
       );
       if (!res.ok) return null;
@@ -1335,15 +1338,15 @@ export const api = {
   },
 
   async saveBasket(items, token) {
-    if (!token) return { success: false };
     try {
       const res = await fetchWithTimeout(
         `${API_BASE}/api/Basket`,
         {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify(this.cartToBasket(items)),
         },
@@ -1357,13 +1360,13 @@ export const api = {
   },
 
   async clearBasket(token) {
-    if (!token) return;
     try {
       await fetchWithTimeout(
         `${API_BASE}/api/Basket`,
         {
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
+          ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
         },
         4500
       );

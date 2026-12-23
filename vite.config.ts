@@ -116,14 +116,14 @@ export default defineConfig(() => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
       proxy: {
         '/api': {
-          target: 'https://project-fawn-pi-40.vercel.app',
+          target: 'https://binabdelkader.runasp.net',
           changeOrigin: true,
           secure: true,
         },
         '/backend-media': {
-          target: 'http://binabdelkader.runasp.net',
+          target: 'https://binabdelkader.runasp.net',
           changeOrigin: true,
-          secure: false,
+          secure: true,
           rewrite: (p) => p.replace(/^\/backend-media/, ''),
         },
       },

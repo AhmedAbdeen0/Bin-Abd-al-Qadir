@@ -10,6 +10,7 @@ export const CartDrawer = () => {
     cart,
     products,
     customer,
+    isGuest,
     isCartOpen,
     setIsCartOpen,
     updateCartQty,
@@ -26,9 +27,9 @@ export const CartDrawer = () => {
 
   const handleCheckoutClick = () => {
     setIsCartOpen(false);
-    if (!customer) {
+    if (!customer && !isGuest) {
       setPendingCheckoutAfterAuth(true);
-      setAuthNotice('سجّل دخول أو أنشئ حسابك لإتمام الطلب (سلتك محفوظة كما هي)');
+      setAuthNotice('سجّل دخول أو أنشئ حسابك، أو تابع كضيف لإتمام الطلب (سلتك محفوظة كما هي)');
       setIsAuthOpen(true);
       return;
     }
