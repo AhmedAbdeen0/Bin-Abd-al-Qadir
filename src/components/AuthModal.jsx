@@ -219,9 +219,7 @@ export const AuthModal = () => {
       ? 'تعيين كلمة مرور جديدة'
       : mode === 'forgot'
         ? 'استعادة كلمة المرور'
-        : mode === 'guest'
-          ? 'الدخول والطلب كضيف'
-          : 'أهلاً بك في بن عبدالقادر';
+        : 'أهلاً بك في بن عبدالقادر';
 
   return (
     <>
@@ -256,36 +254,56 @@ export const AuthModal = () => {
           <div
             style={{
               marginBottom: '16px',
-              padding: '12px 14px',
+              padding: '13px 14px',
               borderRadius: 'var(--radius-md)',
-              background: 'rgba(219, 139, 58, 0.12)',
-              border: '1.5px dashed var(--gold-primary)',
-              textAlign: 'center',
+              background: 'linear-gradient(135deg, rgba(219, 139, 58, 0.14), rgba(219, 139, 58, 0.04))',
+              border: '1px solid rgba(219, 139, 58, 0.38)',
+              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.04)',
             }}
           >
-            <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--ink-primary)', marginBottom: '8px' }}>
-              مش حابب تعمل حساب؟ اطلب فوراً في خطوة واحدة
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+              <div
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  background: 'rgba(219, 139, 58, 0.18)',
+                  color: 'var(--gold-primary)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <UserIcon size={18} />
+              </div>
+              <div>
+                <div style={{ fontSize: '13.5px', fontWeight: 800, color: 'var(--ink-primary)' }}>
+                  طلب سريع كضيف
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+                  اطلب قهوتك فوراً بدون إنشاء حساب أو كلمة سر
+                </div>
+              </div>
             </div>
             <button
               type="button"
               className="btn btn-primary"
-              style={{ width: '100%', padding: '11px', fontSize: '14px', fontWeight: 800 }}
+              style={{ width: '100%', padding: '10px 14px', fontSize: '14px', fontWeight: 800 }}
               onClick={continueAsGuest}
               disabled={isBusy}
             >
-              <UserIcon size={17} />
-              <span>الدخول والطلب كضيف (بدون حساب)</span>
+              <span>المتابعة كضيف الآن</span>
             </button>
           </div>
         )}
 
         {/* Tabs */}
-        {(mode === 'login' || mode === 'register' || mode === 'guest') && (
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '18px' }}>
+        {(mode === 'login' || mode === 'register') && (
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '18px' }}>
             <button
               type="button"
               className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline'}`}
-              style={{ flex: 1, padding: '10px 6px', fontSize: '13px' }}
+              style={{ flex: 1, padding: '10px' }}
               onClick={() => switchMode('login')}
             >
               تسجيل الدخول
@@ -293,25 +311,10 @@ export const AuthModal = () => {
             <button
               type="button"
               className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline'}`}
-              style={{ flex: 1, padding: '10px 6px', fontSize: '13px' }}
+              style={{ flex: 1, padding: '10px' }}
               onClick={() => switchMode('register')}
             >
               حساب جديد
-            </button>
-            <button
-              type="button"
-              className={`btn ${mode === 'guest' ? 'btn-primary' : 'btn-outline'}`}
-              style={{
-                flex: 1,
-                padding: '10px 6px',
-                fontSize: '13px',
-                ...(mode !== 'guest'
-                  ? { borderColor: 'var(--gold-primary)', color: 'var(--gold-primary)', fontWeight: 800 }
-                  : {}),
-              }}
-              onClick={() => switchMode('guest')}
-            >
-              دخول كضيف
             </button>
           </div>
         )}
@@ -701,42 +704,6 @@ export const AuthModal = () => {
           </div>
         )}
 
-        {/* ===== صفحة الدخول كضيف (منفصلة) ===== */}
-        {mode === 'guest' && (
-          <div style={{ textAlign: 'center', padding: '14px 4px 6px' }}>
-            <div
-              style={{
-                width: '68px',
-                height: '68px',
-                borderRadius: '50%',
-                background: 'rgba(219, 139, 58, 0.14)',
-                border: '2px solid var(--gold-primary)',
-                display: 'grid',
-                placeItems: 'center',
-                margin: '0 auto 14px',
-                color: 'var(--gold-primary)',
-              }}
-            >
-              <UserIcon size={32} />
-            </div>
-            <h4 style={{ fontSize: '19px', fontWeight: 900, marginBottom: '8px', color: 'var(--ink-primary)' }}>
-              اطلب قهوتك كضيف في ثوانٍ
-            </h4>
-            <p style={{ fontSize: '13.5px', color: 'var(--ink-secondary)', lineHeight: 1.7, marginBottom: '20px' }}>
-              لا تحتاج لإنشاء حساب أو تذكر كلمة مرور. يمكنك إتمام طلبك مباشرة وإدخال بيانات التوصيل، ومتابعة حالة الطلب لاحقاً من قسم <strong>«طلباتي»</strong>.
-            </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ width: '100%', padding: '13px', fontSize: '15px', fontWeight: 800 }}
-              onClick={continueAsGuest}
-              disabled={isBusy}
-            >
-              <UserIcon size={18} />
-              <span>المتابعة والطلب كضيف الآن</span>
-            </button>
-          </div>
-        )}
       </div>
     </>
   );
