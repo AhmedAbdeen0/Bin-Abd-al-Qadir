@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { LOGO } from '../assets/logo';
 import { Flame, Award, MapPin, Coffee, PhoneCall, ArrowDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
@@ -58,7 +57,8 @@ export const Hero = () => {
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
           >
-            <img src={activeCover?.img || LOGO} alt="بن عبدالقادر" />
+            {/* اللوجو الجديد ثابت: ضع الملف في public/images/logo.png */}
+            <img src="/images/logo.png" alt="بن عبدالقادر" />
           </motion.div>
         </div>
 

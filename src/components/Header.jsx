@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
-import { LOGO } from '../assets/logo';
 import { ShoppingBag, Search, Menu, Sun, Moon, User, ShieldCheck } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -56,7 +55,7 @@ export const Header = () => {
         <div className="header-inner">
           {/* Logo & Roastery Name */}
           <a href="#" className="logo-wrapper" aria-label="الصفحة الرئيسية لبن عبدالقادر">
-            <img src={LOGO} alt="شعار بن عبدالقادر" className="logo-img" />
+            <img src="/images/logo.png" alt="شعار بن عبدالقادر" className="logo-img" />
             <div className="logo-title-group">
               <h1>بن عبدالقادر</h1>
               <span>محمصات وبن عريق • سوهاج</span>
