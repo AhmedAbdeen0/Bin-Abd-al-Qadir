@@ -1,6 +1,6 @@
 # بن عبدالقادر Coffee - متجر القهوة ولوحة الإدارة (React Frontend)
 
-🌐 **الرابط المباشر للموقع (Live Demo):** https://project-fawn-pi-40.vercel.app/
+🌐 **الرابط المباشر للموقع (Live Demo):** https://abdelqadercoffee.vercel.app/
 
 تطبيق متجر إلكتروني وتطبيق ويب تقدمي (**PWA**) متكامل لـ **بن عبدالقادر (سوهاج)** مبني باستخدام **React 19 + Vite** مع تصميم مخصص (Vanilla CSS) وحركات سلسة (`motion`) وربط مباشر مع الباك إند عبر `vercel.json` و`vite.config.ts`.
 
