@@ -252,6 +252,33 @@ export const AuthModal = () => {
           </div>
         )}
 
+        {(mode === 'login' || mode === 'register') && !registerSuccess && (
+          <div
+            style={{
+              marginBottom: '16px',
+              padding: '12px 14px',
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(219, 139, 58, 0.12)',
+              border: '1.5px dashed var(--gold-primary)',
+              textAlign: 'center',
+            }}
+          >
+            <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--ink-primary)', marginBottom: '8px' }}>
+              مش حابب تعمل حساب؟ اطلب فوراً في خطوة واحدة
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%', padding: '11px', fontSize: '14px', fontWeight: 800 }}
+              onClick={continueAsGuest}
+              disabled={isBusy}
+            >
+              <UserIcon size={17} />
+              <span>الدخول والطلب كضيف (بدون حساب)</span>
+            </button>
+          </div>
+        )}
+
         {/* Tabs */}
         {(mode === 'login' || mode === 'register' || mode === 'guest') && (
           <div style={{ display: 'flex', gap: '6px', marginBottom: '18px' }}>
@@ -707,33 +734,6 @@ export const AuthModal = () => {
             >
               <UserIcon size={18} />
               <span>المتابعة والطلب كضيف الآن</span>
-            </button>
-          </div>
-        )}
-
-        {(mode === 'login' || mode === 'register') && !registerSuccess && (
-          <div
-            style={{
-              marginTop: '20px',
-              padding: '14px',
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(219, 139, 58, 0.10)',
-              border: '1.5px dashed var(--gold-primary)',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ink-primary)', marginBottom: '8px' }}>
-              مش حابب تعمل حساب؟ اطلب فوراً في خطوة واحدة
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ width: '100%', padding: '12px', fontSize: '14.5px', fontWeight: 800 }}
-              onClick={continueAsGuest}
-              disabled={isBusy}
-            >
-              <UserIcon size={17} />
-              <span>الدخول والطلب كضيف (بدون حساب)</span>
             </button>
           </div>
         )}

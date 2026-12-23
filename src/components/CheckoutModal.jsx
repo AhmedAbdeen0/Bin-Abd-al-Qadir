@@ -21,6 +21,9 @@ export const CheckoutModal = () => {
     savedAddress,
     placeOrder,
     setIsMyOrdersOpen,
+    setIsAuthOpen,
+    setAuthDefaultMode,
+    setPendingCheckoutAfterAuth,
   } = useStore();
 
   const zones = Array.isArray(deliveryZones) ? deliveryZones : [];
@@ -219,6 +222,44 @@ export const CheckoutModal = () => {
         ) : (
           /* Order Form */
           <form onSubmit={handleSubmit}>
+            {!customer && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  background: 'rgba(219, 139, 58, 0.1)',
+                  border: '1px solid rgba(219, 139, 58, 0.35)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '9px 12px',
+                  marginBottom: '12px',
+                  fontSize: '12.5px',
+                }}
+              >
+                <span style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>
+                  تطلب الآن كضيف (بدون حساب)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCheckoutOpen(false);
+                    setPendingCheckoutAfterAuth(true);
+                    setAuthDefaultMode('login');
+                    setIsAuthOpen(true);
+                  }}
+                  style={{
+                    color: 'var(--gold-primary)',
+                    fontWeight: 800,
+                    textDecoration: 'underline',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  عندك حساب؟ دخول
+                </button>
+              </div>
+            )}
+
             {/* Items Summary preview */}
             <div
               style={{

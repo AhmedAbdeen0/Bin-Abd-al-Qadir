@@ -633,7 +633,7 @@ export const StoreProvider = ({ children }) => {
     setAuthNotice('');
     setIsAuthOpen(false);
     showToast('أهلاً بك كضيف! يمكنك إتمام طلبك مباشرة بدون حساب.');
-    if (pendingCheckoutAfterAuth) {
+    if (pendingCheckoutAfterAuth || cart.length > 0) {
       setPendingCheckoutAfterAuth(false);
       setIsCheckoutOpen(true);
     }

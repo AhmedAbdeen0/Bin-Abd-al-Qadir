@@ -29,10 +29,7 @@ export const CartDrawer = () => {
   const handleCheckoutClick = () => {
     setIsCartOpen(false);
     if (!customer && !isGuest) {
-      setPendingCheckoutAfterAuth(true);
-      setAuthNotice('سجّل دخول أو أنشئ حسابك، أو تابع كضيف لإتمام الطلب (سلتك محفوظة كما هي)');
-      setIsAuthOpen(true);
-      return;
+      continueAsGuest();
     }
     setIsCheckoutOpen(true);
   };
@@ -191,28 +188,6 @@ export const CartDrawer = () => {
               <span>إتمام الطلب</span>
               <ArrowLeft size={18} />
             </button>
-
-            {!customer && !isGuest && (
-              <button
-                type="button"
-                className="btn btn-outline"
-                style={{
-                  width: '100%',
-                  padding: '11px',
-                  marginTop: '8px',
-                  borderColor: 'var(--gold-primary)',
-                  color: 'var(--gold-primary)',
-                  fontWeight: 800,
-                }}
-                onClick={() => {
-                  setIsCartOpen(false);
-                  continueAsGuest();
-                  setIsCheckoutOpen(true);
-                }}
-              >
-                <span>الطلب كضيف مباشرة (بدون حساب)</span>
-              </button>
-            )}
           </div>
         )}
       </aside>
